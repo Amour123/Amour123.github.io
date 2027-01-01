@@ -3,53 +3,257 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="refresh" content="0;url=https://my.feishu.cn/drive/folder/XZNpf0KvFlVn9AdYkRCcRCt5nII">
-  <title>正在跳转至飞书云盘</title>
+  <title>本地链接导航</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       background: #f5f6f8;
       color: #1f2329;
+      padding: 32px 16px 64px;
     }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 22px; margin: 0; font-weight: 600; }
+    .hint { font-size: 12px; color: #8f959e; }
+
     .card {
       background: #fff;
       border-radius: 12px;
-      padding: 40px 48px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, .06);
-      text-align: center;
-      max-width: 420px;
-      width: calc(100% - 32px);
+      padding: 20px 24px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, .04);
+      margin-bottom: 20px;
     }
-    h1 { font-size: 18px; margin: 0 0 12px; font-weight: 600; }
-    p { font-size: 14px; color: #646a73; margin: 0 0 24px; }
-    a {
-      display: inline-block;
-      background: #3370ff;
-      color: #fff;
-      text-decoration: none;
-      padding: 10px 24px;
+    .form-title { font-size: 15px; font-weight: 600; margin: 0 0 14px; }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    input[type="text"], input[type="url"] {
+      flex: 1 1 200px;
+      min-width: 0;
+      padding: 10px 12px;
+      border: 1px solid #dee0e3;
       border-radius: 6px;
       font-size: 14px;
+      outline: none;
+      background: #fff;
+      color: #1f2329;
     }
-    a:hover { background: #245bdb; }
-    .url { word-break: break-all; font-size: 12px; color: #8f959e; margin-top: 20px; }
+    input:focus { border-color: #3370ff; box-shadow: 0 0 0 2px rgba(51, 112, 255, .12); }
+    button {
+      border: none;
+      border-radius: 6px;
+      padding: 10px 20px;
+      font-size: 14px;
+      cursor: pointer;
+      background: #3370ff;
+      color: #fff;
+      white-space: nowrap;
+    }
+    button:hover { background: #245bdb; }
+    .err { color: #f54a45; font-size: 12px; margin-top: 10px; min-height: 16px; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .toolbar h2 { font-size: 15px; margin: 0; font-weight: 600; }
+    .count { font-size: 12px; color: #8f959e; font-weight: 400; margin-left: 6px; }
+    .search {
+      flex: 0 1 200px;
+      padding: 8px 12px;
+      border: 1px solid #dee0e3;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+    }
+    .search:focus { border-color: #3370ff; }
+
+    ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #fff;
+      border: 1px solid #eceef0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    li:hover { border-color: #b8d0ff; box-shadow: 0 2px 8px rgba(51, 112, 255, .08); }
+    .item-main { flex: 1; min-width: 0; text-decoration: none; color: inherit; display: block; }
+    .item-title { font-size: 14px; font-weight: 600; color: #1f2329; margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item-url { font-size: 12px; color: #8f959e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    li:hover .item-title { color: #3370ff; }
+    .del {
+      background: transparent;
+      color: #8f959e;
+      padding: 6px 10px;
+      font-size: 12px;
+      flex: none;
+    }
+    .del:hover { background: #fff0ef; color: #f54a45; }
+    .empty {
+      text-align: center;
+      color: #8f959e;
+      font-size: 13px;
+      padding: 36px 16px;
+      background: #fff;
+      border-radius: 8px;
+      border: 1px dashed #dee0e3;
+    }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>正在跳转到飞书云盘文件夹</h1>
-    <p>如未自动跳转，请点击下方按钮。</p>
-    <a id="target" href="https://my.feishu.cn/drive/folder/XZNpf0KvFlVn9AdYkRCcRCt5nII">立即前往</a>
-    <div class="url">https://my.feishu.cn/drive/folder/XZNpf0KvFlVn9AdYkRCcRCt5nII</div>
+  <div class="wrap">
+    <header>
+      <h1>本地链接导航</h1>
+      <span class="hint">数据保存在浏览器 localStorage，仅本机可见</span>
+    </header>
+
+    <section class="card">
+      <h2 class="form-title">添加链接</h2>
+      <form id="addForm" class="form-row" autocomplete="off">
+        <input id="titleInput" type="text" placeholder="标题" maxlength="80" required>
+        <input id="urlInput" type="text" placeholder="链接，如 https://example.com" required>
+        <button type="submit">添加</button>
+      </form>
+      <div id="err" class="err"></div>
+    </section>
+
+    <div class="toolbar">
+      <h2>我的链接<span id="count" class="count"></span></h2>
+      <input id="searchInput" class="search" type="text" placeholder="搜索标题或链接">
+    </div>
+
+    <ul id="list"></ul>
+    <div id="empty" class="empty" hidden>暂无链接，先在上面添加一条吧。</div>
   </div>
+
   <script>
-    location.replace(document.getElementById('target').href);
+    const KEY = 'local_link_bookmarks';
+    const DEFAULT_ITEMS = [{
+      id: 'default-feishu',
+      title: '飞书云盘文件夹',
+      url: 'https://my.feishu.cn/drive/folder/XZNpf0KvFlVn9AdYkRCcRCt5nII'
+    }];
+
+    const $ = id => document.getElementById(id);
+    const listEl = $('list');
+    const emptyEl = $('empty');
+    const errEl = $('err');
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw === null) {
+          localStorage.setItem(KEY, JSON.stringify(DEFAULT_ITEMS));
+          return DEFAULT_ITEMS.slice();
+        }
+        const data = JSON.parse(raw);
+        if (!Array.isArray(data)) return [];
+        return data.map(it => ({
+          id: it.id || 'item-' + Math.random().toString(36).slice(2, 10),
+          title: String(it.title || ''),
+          url: String(it.url || '')
+        }));
+      } catch (e) {
+        return DEFAULT_ITEMS.slice();
+      }
+    }
+
+    function save(items) {
+      localStorage.setItem(KEY, JSON.stringify(items));
+    }
+
+    function normalizeUrl(input) {
+      let s = input.trim();
+      if (!s) return null;
+      if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+      try {
+        const u = new URL(s);
+        if (!u.hostname.includes('.')) return null;
+        return u.href;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function render() {
+      const items = load();
+      const keyword = $('searchInput').value.trim().toLowerCase();
+      const shown = keyword
+        ? items.filter(it => (it.title + ' ' + it.url).toLowerCase().includes(keyword))
+        : items;
+
+      $('count').textContent = ' (' + items.length + ')';
+      listEl.replaceChildren();
+      emptyEl.hidden = shown.length > 0;
+
+      shown.forEach(item => {
+        const li = document.createElement('li');
+
+        const a = document.createElement('a');
+        a.className = 'item-main';
+        a.href = item.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+
+        const title = document.createElement('div');
+        title.className = 'item-title';
+        title.textContent = item.title;
+
+        const url = document.createElement('div');
+        url.className = 'item-url';
+        url.textContent = item.url;
+
+        a.append(title, url);
+
+        const del = document.createElement('button');
+        del.className = 'del';
+        del.type = 'button';
+        del.textContent = '删除';
+        del.addEventListener('click', () => {
+          save(load().filter(x => x.id !== item.id));
+          render();
+        });
+
+        li.append(a, del);
+        listEl.append(li);
+      });
+    }
+
+    $('addForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const title = $('titleInput').value.trim();
+      const url = normalizeUrl($('urlInput').value);
+      if (!title) { errEl.textContent = '请填写标题'; return; }
+      if (!url) { errEl.textContent = '链接格式不正确'; return; }
+      errEl.textContent = '';
+      const items = load();
+      items.unshift({ id: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), title, url });
+      save(items);
+      $('titleInput').value = '';
+      $('urlInput').value = '';
+      $('titleInput').focus();
+      $('searchInput').value = '';
+      render();
+    });
+
+    $('searchInput').addEventListener('input', render);
+
+    render();
   </script>
 </body>
 </html>
