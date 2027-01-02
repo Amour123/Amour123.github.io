@@ -4,122 +4,380 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>本地链接导航</title>
+  <link rel="icon" href="favicon.ico" sizes="any">
   <style>
+    :root {
+      --bg: #f4f7fc;
+      --bg-glow: rgba(51, 112, 255, .10);
+      --surface: #ffffff;
+      --surface-2: #f7f9fc;
+      --border: #e8edf5;
+      --border-strong: #d5e0f2;
+      --text: #1b2330;
+      --text-muted: #7b8799;
+      --text-faint: #a2adbc;
+      --primary: #3370ff;
+      --primary-hover: #245bdb;
+      --primary-soft: #eaf1ff;
+      --danger: #f54a45;
+      --danger-soft: #fff0ef;
+      --shadow-sm: 0 1px 2px rgba(27, 35, 48, .03), 0 6px 20px rgba(27, 35, 48, .04);
+      --shadow-md: 0 2px 6px rgba(51, 112, 255, .05), 0 14px 36px rgba(27, 35, 48, .06);
+      --shadow-hover: 0 4px 12px rgba(51, 112, 255, .10), 0 12px 28px rgba(27, 35, 48, .07);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11151d;
+        --bg-glow: rgba(51, 112, 255, .16);
+        --surface: #1a202b;
+        --surface-2: #222a37;
+        --border: #2a3342;
+        --border-strong: #3a475c;
+        --text: #e8edf5;
+        --text-muted: #98a4b5;
+        --text-faint: #6f7c90;
+        --primary: #5b8dff;
+        --primary-hover: #7aa4ff;
+        --primary-soft: rgba(91, 141, 255, .14);
+        --danger: #ff6b66;
+        --danger-soft: rgba(255, 107, 102, .12);
+        --shadow-sm: 0 2px 12px rgba(0, 0, 0, .22);
+        --shadow-md: 0 8px 28px rgba(0, 0, 0, .28);
+        --shadow-hover: 0 8px 28px rgba(0, 0, 0, .36);
+      }
+    }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       min-height: 100vh;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: #f5f6f8;
-      color: #1f2329;
-      padding: 32px 16px 64px;
+      background:
+        radial-gradient(900px 420px at 50% -160px, var(--bg-glow), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      padding: 44px 16px 72px;
+      -webkit-font-smoothing: antialiased;
     }
+
     .wrap { max-width: 720px; margin: 0 auto; }
+
+    /* 顶部 */
     header {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 20px;
+      gap: 16px;
+      margin-bottom: 28px;
       flex-wrap: wrap;
     }
-    h1 { font-size: 22px; margin: 0; font-weight: 600; }
-    .hint { font-size: 12px; color: #8f959e; }
-
-    .card {
-      background: #fff;
-      border-radius: 12px;
-      padding: 20px 24px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, .04);
-      margin-bottom: 20px;
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #4b84ff, #2563eb);
+      box-shadow: 0 6px 16px rgba(51, 112, 255, .28);
+      display: grid;
+      place-items: center;
+      flex: none;
     }
-    .form-title { font-size: 15px; font-weight: 600; margin: 0 0 14px; }
-    .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
-    input[type="text"], input[type="url"] {
-      flex: 1 1 200px;
-      min-width: 0;
-      padding: 10px 12px;
-      border: 1px solid #dee0e3;
-      border-radius: 6px;
-      font-size: 14px;
-      outline: none;
-      background: #fff;
-      color: #1f2329;
+    h1 {
+      font-size: 22px;
+      margin: 0;
+      font-weight: 650;
+      letter-spacing: -.02em;
+      line-height: 1.25;
     }
-    input:focus { border-color: #3370ff; box-shadow: 0 0 0 2px rgba(51, 112, 255, .12); }
-    button {
-      border: none;
-      border-radius: 6px;
-      padding: 10px 20px;
-      font-size: 14px;
-      cursor: pointer;
-      background: #3370ff;
-      color: #fff;
+    .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      border: 1px solid rgba(51, 112, 255, .12);
+      padding: 6px 11px;
+      border-radius: 999px;
       white-space: nowrap;
     }
-    button:hover { background: #245bdb; }
-    .err { color: #f54a45; font-size: 12px; margin-top: 10px; min-height: 16px; }
+    .badge svg { width: 13px; height: 13px; }
 
+    /* 卡片 */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 26px;
+    }
+    .form-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .form-title::before {
+      content: "";
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: var(--primary);
+    }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    input[type="text"], input[type="url"] {
+      flex: 1 1 190px;
+      min-width: 0;
+      padding: 11px 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      font-size: 14px;
+      outline: none;
+      background: var(--surface-2);
+      color: var(--text);
+      transition: border-color .18s, box-shadow .18s, background .18s;
+    }
+    input::placeholder { color: var(--text-faint); }
+    input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(51, 112, 255, .14);
+      background: var(--surface);
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background .18s, color .18s, transform .12s, box-shadow .18s;
+    }
+    button:active { transform: scale(.98); }
+    .btn-add {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 11px 20px;
+      background: var(--primary);
+      color: #fff;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(51, 112, 255, .24);
+    }
+    .btn-add:hover { background: var(--primary-hover); box-shadow: 0 6px 16px rgba(51, 112, 255, .32); }
+    .btn-add svg { width: 15px; height: 15px; }
+
+    .err {
+      color: var(--danger);
+      font-size: 12px;
+      margin-top: 10px;
+      min-height: 16px;
+    }
+    .err:not(:empty) {
+      background: var(--danger-soft);
+      border-radius: 8px;
+      padding: 7px 11px;
+    }
+
+    /* 列表工具条 */
     .toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       flex-wrap: wrap;
     }
-    .toolbar h2 { font-size: 15px; margin: 0; font-weight: 600; }
-    .count { font-size: 12px; color: #8f959e; font-weight: 400; margin-left: 6px; }
-    .search {
-      flex: 0 1 200px;
-      padding: 8px 12px;
-      border: 1px solid #dee0e3;
-      border-radius: 6px;
+    .toolbar h2 {
+      font-size: 15px;
+      margin: 0;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .count {
+      font-size: 11px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 1 230px;
+      padding: 0 8px 0 11px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      transition: border-color .18s, box-shadow .18s;
+    }
+    .search-box:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(51, 112, 255, .12);
+    }
+    .search-icon {
+      width: 15px;
+      height: 15px;
+      flex: none;
+      display: block;
+      color: var(--text-faint);
+      pointer-events: none;
+    }
+    .search-box .search {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: auto;
+      padding: 9px 0;
+      border: none;
+      border-radius: 0;
       font-size: 13px;
       outline: none;
+      background: transparent;
+      box-shadow: none;
+      color: var(--text);
     }
-    .search:focus { border-color: #3370ff; }
+    .search-box .search:focus { border: none; box-shadow: none; background: transparent; }
+    .search-clear {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      padding: 0;
+      background: transparent;
+      color: var(--text-faint);
+      font-size: 14px;
+      line-height: 1;
+      display: none;
+    }
+    .search-clear:hover { background: var(--surface-2); color: var(--text); }
+    .search-box.has-value .search-clear { display: block; }
 
-    ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    /* 列表 */
+    ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
     li {
       display: flex;
       align-items: center;
-      gap: 10px;
-      background: #fff;
-      border: 1px solid #eceef0;
-      border-radius: 8px;
-      padding: 12px 14px;
-      transition: border-color .15s, box-shadow .15s;
+      gap: 13px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 12px 12px 14px;
+      box-shadow: var(--shadow-sm);
+      transition: border-color .18s, box-shadow .18s, transform .18s;
     }
-    li:hover { border-color: #b8d0ff; box-shadow: 0 2px 8px rgba(51, 112, 255, .08); }
+    li:hover {
+      border-color: rgba(51, 112, 255, .45);
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-1px);
+    }
+    li.just-added { animation: pop .45s ease; }
+    @keyframes pop {
+      0%   { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(51, 112, 255, .18); }
+      100% { border-color: var(--border); box-shadow: var(--shadow-sm); }
+    }
+    .favicon-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      font-weight: 650;
+      flex: none;
+      color: #fff;
+      user-select: none;
+    }
     .item-main { flex: 1; min-width: 0; text-decoration: none; color: inherit; display: block; }
-    .item-title { font-size: 14px; font-weight: 600; color: #1f2329; margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .item-url { font-size: 12px; color: #8f959e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    li:hover .item-title { color: #3370ff; }
+    .item-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: color .15s;
+    }
+    .item-url {
+      font-size: 12px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    li:hover .item-title { color: var(--primary); }
     .del {
       background: transparent;
-      color: #8f959e;
-      padding: 6px 10px;
+      color: var(--text-faint);
+      padding: 7px 9px;
       font-size: 12px;
       flex: none;
+      opacity: .55;
+      transition: opacity .15s, background .15s, color .15s;
     }
-    .del:hover { background: #fff0ef; color: #f54a45; }
+    li:hover .del { opacity: 1; }
+    .del:hover { background: var(--danger-soft); color: var(--danger); }
+    .del:focus-visible { opacity: 1; outline: 2px solid var(--danger); outline-offset: 1px; }
+
     .empty {
       text-align: center;
-      color: #8f959e;
-      font-size: 13px;
-      padding: 36px 16px;
-      background: #fff;
-      border-radius: 8px;
-      border: 1px dashed #dee0e3;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: 14px;
+      padding: 40px 16px;
+    }
+    .empty svg { width: 46px; height: 46px; color: var(--text-faint); margin-bottom: 10px; }
+    .empty p { margin: 0; font-size: 13px; }
+
+    footer {
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-faint);
+      margin-top: 28px;
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 28px 12px 56px; }
+      .card { padding: 18px 16px; }
+      .btn-add { flex: 1 1 100%; justify-content: center; }
+      .search-box { flex: 1 1 100%; }
     }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <h1>本地链接导航</h1>
-      <span class="hint">数据保存在浏览器 localStorage，仅本机可见</span>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+        </div>
+        <div>
+          <h1>本地链接导航</h1>
+          <div class="subtitle">把常用链接收在一处，打开即用</div>
+        </div>
+      </div>
+      <span class="badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2"/>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+        </svg>
+        仅本机可见
+      </span>
     </header>
 
     <section class="card">
@@ -127,18 +385,37 @@
       <form id="addForm" class="form-row" autocomplete="off">
         <input id="titleInput" type="text" placeholder="标题" maxlength="80" required>
         <input id="urlInput" type="text" placeholder="链接，如 https://example.com" required>
-        <button type="submit">添加</button>
+        <button type="submit" class="btn-add">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          添加
+        </button>
       </form>
-      <div id="err" class="err"></div>
+      <div id="err" class="err" role="alert"></div>
     </section>
 
     <div class="toolbar">
       <h2>我的链接<span id="count" class="count"></span></h2>
-      <input id="searchInput" class="search" type="text" placeholder="搜索标题或链接">
+      <div class="search-box" id="searchBox">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input id="searchInput" class="search" type="text" placeholder="搜索标题或链接">
+        <button type="button" id="searchClear" class="search-clear" title="清空" aria-label="清空搜索">&times;</button>
+      </div>
     </div>
 
     <ul id="list"></ul>
-    <div id="empty" class="empty" hidden>暂无链接，先在上面添加一条吧。</div>
+    <div id="empty" class="empty" hidden>
+      <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="8" y="10" width="32" height="28" rx="4"/>
+        <path d="M8 18h32M16 26h12M16 32h7"/>
+      </svg>
+      <p>暂无链接，先在上面添加一条吧。</p>
+    </div>
+
+    <footer>数据保存在浏览器 localStorage，仅本机可见 · 按 / 快速搜索</footer>
   </div>
 
   <script>
@@ -149,10 +426,13 @@
       url: 'https://my.feishu.cn/drive/folder/XZNpf0KvFlVn9AdYkRCcRCt5nII'
     }];
 
+    const BADGE_COLORS = ['#3370ff', '#7c5cff', '#00a870', '#f59e0b', '#ec4899', '#06b6d4'];
+
     const $ = id => document.getElementById(id);
     const listEl = $('list');
     const emptyEl = $('empty');
     const errEl = $('err');
+    let newId = null;
 
     function load() {
       try {
@@ -190,6 +470,20 @@
       }
     }
 
+    function displayHost(url) {
+      try { return new URL(url).hostname.replace(/^www\./, ''); }
+      catch (e) { return url; }
+    }
+
+    function badgeStyle(url) {
+      const host = displayHost(url);
+      let hash = 0;
+      for (const ch of host) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+      const color = BADGE_COLORS[hash % BADGE_COLORS.length];
+      const letter = (host[0] || '?').toUpperCase();
+      return { color, letter };
+    }
+
     function render() {
       const items = load();
       const keyword = $('searchInput').value.trim().toLowerCase();
@@ -197,12 +491,21 @@
         ? items.filter(it => (it.title + ' ' + it.url).toLowerCase().includes(keyword))
         : items;
 
-      $('count').textContent = ' (' + items.length + ')';
+      $('count').textContent = items.length;
+      $('searchBox').classList.toggle('has-value', $('searchInput').value.length > 0);
       listEl.replaceChildren();
       emptyEl.hidden = shown.length > 0;
 
       shown.forEach(item => {
         const li = document.createElement('li');
+        if (item.id === newId) li.classList.add('just-added');
+
+        const badge = document.createElement('div');
+        badge.className = 'favicon-badge';
+        const style = badgeStyle(item.url);
+        badge.style.background = style.color;
+        badge.textContent = style.letter;
+        badge.title = displayHost(item.url);
 
         const a = document.createElement('a');
         a.className = 'item-main';
@@ -216,7 +519,8 @@
 
         const url = document.createElement('div');
         url.className = 'item-url';
-        url.textContent = item.url;
+        url.textContent = displayHost(item.url);
+        url.title = item.url;
 
         a.append(title, url);
 
@@ -229,9 +533,10 @@
           render();
         });
 
-        li.append(a, del);
+        li.append(badge, a, del);
         listEl.append(li);
       });
+      newId = null;
     }
 
     $('addForm').addEventListener('submit', e => {
@@ -241,9 +546,11 @@
       if (!title) { errEl.textContent = '请填写标题'; return; }
       if (!url) { errEl.textContent = '链接格式不正确'; return; }
       errEl.textContent = '';
+      const id = 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
       const items = load();
-      items.unshift({ id: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), title, url });
+      items.unshift({ id, title, url });
       save(items);
+      newId = id;
       $('titleInput').value = '';
       $('urlInput').value = '';
       $('titleInput').focus();
@@ -252,6 +559,22 @@
     });
 
     $('searchInput').addEventListener('input', render);
+    $('searchClear').addEventListener('click', () => {
+      $('searchInput').value = '';
+      render();
+      $('searchInput').focus();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        $('searchInput').focus();
+      }
+      if (e.key === 'Escape' && document.activeElement === $('searchInput')) {
+        $('searchInput').value = '';
+        render();
+        $('searchInput').blur();
+      }
+    });
 
     render();
   </script>
