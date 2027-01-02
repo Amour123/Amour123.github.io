@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图表绘制</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>图表绘制</h1><p>CSV 数据直接生成折线、柱状、饼图、散点与仪表盘 · 纯 SVG</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <label class="muted" for="type">类型</label>
+    <select id="type" style="padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+      <option value="line">折线图</option><option value="bar">柱状图</option><option value="pie">饼图</option>
+      <option value="scatter">散点图</option><option value="gauge">仪表盘</option>
+    </select>
+    <button class="btn" id="run" type="button">绘制</button>
+    <button class="btn ghost" id="download" type="button">下载 SVG</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <div class="field"><label for="data">数据（首列标签，其余列为数值，逗号分隔）</label><textarea id="data" style="min-height:130px;"></textarea></div>
+</section>
+
+<section class="panel"><div id="chart" style="overflow:auto;"></div></section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var W = 760, H = 380, P = 48;
+  var SERIES = ['var(--viz-series-1)','var(--viz-series-2)','var(--viz-series-3)','var(--viz-series-4)','var(--viz-series-5)','var(--viz-series-6)','var(--viz-series-7)'];
+  function parse(s){
+    var lines = s.trim().split('\n').filter(Boolean).map(function(l){ return l.split(',').map(function(x){return x.trim();}); });
+    var labels = lines.map(function(r){ return r[0]; });
+    var series = [];
+    for (var c=1;c<(lines[0]||[]).length;c++) series.push({name:lines[0][c]||('系列'+c), values:lines.slice(1).map(function(r){ return parseFloat(r[c])||0; })});
+    if (!series.length && lines.length) series.push({name:'数值', values:lines.map(function(r){ return parseFloat(r[1]||r[0])||0; })});
+    return {labels:lines.slice(1).map(function(r,i){return r[0]||(i+1);}), series:series};
+  }
+  function esc(s){ return TB.el('span','',s).textContent; }
+  function legend(list){
+    return list.map(function(n,i){ return '<g transform="translate('+(P+i*110)+',18)"><rect width="12" height="12" rx="3" fill="'+SERIES[i%SERIES.length]+'"/><text x="18" y="10" font-size="12" fill="var(--foreground)">'+esc(n)+'</text></g>'; }).join('');
+  }
+  function draw(){
+    var d = parse($('data').value), type = $('type').value;
+    var labels = d.labels, ss = d.series;
+    var all = ss.reduce(function(a,s){ return a.concat(s.values); }, []);
+    var max = Math.max.apply(null, all.concat([1])), min = Math.min.apply(null, all.concat([0]));
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="100%" style="max-width:'+W+'px;">';
+    svg += legend(ss.map(function(s){return s.name;}));
+    if (type === 'gauge') {
+      var v = all[0]||0, ratio = Math.max(0, Math.min(1, v/max));
+      var cx=W/2, cy=240, r=140;
+      svg += '<path d="M '+(cx-r)+' '+cy+' A '+r+' '+r+' 0 0 1 '+(cx+r)+' '+cy+'" fill="none" stroke="var(--secondary)" stroke-width="24" stroke-linecap="round"/>';
+      var ang = Math.PI*(1-ratio), ex = cx+r*Math.cos(ang), ey = cy-r*Math.sin(ang);
+      svg += '<path d="M '+(cx-r)+' '+cy+' A '+r+' '+r+' 0 0 1 '+ex+' '+ey+'" fill="none" stroke="'+SERIES[0]+'" stroke-width="24" stroke-linecap="round"/>';
+      svg += '<text x="'+cx+'" y="'+cy+'" text-anchor="middle" font-size="44" font-weight="600" fill="var(--foreground)">'+esc(v)+'</text>';
+      svg += '<text x="'+cx+'" y="'+(cy+28)+'" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">最大 '+max+'</text>';
+    } else if (type === 'pie') {
+      var vals = ss[0] ? ss[0].values : [], sum = vals.reduce(function(a,b){return a+Math.abs(b);},0)||1;
+      var pcx=W/2, pcy=215, pr=135, a0=-Math.PI/2;
+      vals.forEach(function(v,i){
+        var a1 = a0 + Math.abs(v)/sum*Math.PI*2;
+        var x1=pcx+pr*Math.cos(a0), y1=pcy+pr*Math.sin(a0), x2=pcx+pr*Math.cos(a1), y2=pcy+pr*Math.sin(a1);
+        svg += '<path d="M '+pcx+' '+pcy+' L '+x1+' '+y1+' A '+pr+' '+pr+' 0 '+(a1-a0>Math.PI?1:0)+' 1 '+x2+' '+y2+' Z" fill="'+SERIES[i%SERIES.length]+'"><title>'+esc(labels[i]||i)+': '+v+'</title></path>';
+        a0=a1;
+      });
+    } else {
+      var x0=P+30, y0=48, cw=W-x0-30, ch=H-y0-50;
+      for (var g=0;g<=4;g++){
+        var gy = y0+ch*g/4, gv = max-(max-min)*g/4;
+        svg += '<line x1="'+x0+'" y1="'+gy+'" x2="'+(x0+cw)+'" y2="'+gy+'" stroke="var(--border)" stroke-width="1"/>';
+        svg += '<text x="'+(x0-8)+'" y="'+(gy+4)+'" text-anchor="end" font-size="11" fill="var(--muted-foreground)">'+gv.toFixed(1)+'</text>';
+      }
+      var n = Math.max(1, labels.length), step = cw/n;
+      labels.forEach(function(l,i){
+        svg += '<text x="'+(x0+step*(i+0.5))+'" y="'+(H-18)+'" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">'+esc(String(l).slice(0,8))+'</text>';
+      });
+      var Y = function(v){ return y0 + ch*(max-v)/(max-min||1); };
+      ss.forEach(function(s, si){
+        var color = SERIES[si%SERIES.length];
+        if (type === 'bar') {
+          var bw = step/(ss.length+1);
+          s.values.forEach(function(v,i){
+            var x = x0 + step*i + bw*si + bw*0.2, y = Y(Math.max(min,v));
+            svg += '<rect x="'+x+'" y="'+y+'" width="'+bw*0.8+'" height="'+(y0+ch-y)+'" rx="3" fill="'+color+'"><title>'+esc(s.name)+' · '+esc(labels[i])+': '+v+'</title></rect>';
+          });
+        } else if (type === 'line') {
+          var pts = s.values.map(function(v,i){ return (x0+step*(i+0.5))+','+Y(v); }).join(' ');
+          svg += '<polyline fill="none" stroke="'+color+'" stroke-width="2.5" points="'+pts+'"/>';
+          s.values.forEach(function(v,i){ svg += '<circle cx="'+(x0+step*(i+0.5))+'" cy="'+Y(v)+'" r="4" fill="'+color+'"><title>'+esc(labels[i])+': '+v+'</title></circle>'; });
+        } else {
+          s.values.forEach(function(v,i){ svg += '<circle cx="'+(x0+step*(i+0.5))+'" cy="'+Y(v)+'" r="6" fill="'+color+'"><title>'+esc(labels[i])+': '+v+'</title></circle>'; });
+        }
+      });
+    }
+    svg += '</svg>';
+    $('chart').innerHTML = svg;
+    TB.status('status', labels.length + ' 行 · ' + ss.length + ' 个系列');
+  }
+  $('run').addEventListener('click', draw);
+  $('data').addEventListener('input', draw);
+  $('type').addEventListener('change', draw);
+  $('download').addEventListener('click', function(){
+    TB.download('chart.svg', new Blob([$('chart').innerHTML], {type:'image/svg+xml'}));
+  });
+  $('data').value = '月份,访问量,转化\n1月,120,18\n2月,185,24\n3月,230,31\n4月,210,29\n5月,290,42\n6月,340,55';
+  draw();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

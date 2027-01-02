@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JSON 格式化</title>
+  <link rel="stylesheet" href="../assets/shell.css?v=7">
+  <script>(function(){var t=localStorage.getItem('site-theme');if(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <main class="tool-shell">
+    <header class="tool-header">
+      <div><h1>JSON 格式化</h1><p>格式化、压缩、校验与语法错误行列定位 · 全部本地处理</p></div>
+      <a class="back-link" href="../index.html">← 返回目录</a>
+    </header>
+
+    <section class="panel">
+      <div class="row" style="margin-bottom:12px;">
+        <label class="muted" for="indent">缩进</label>
+        <select id="indent" style="padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+          <option value="2">2 空格</option>
+          <option value="4">4 空格</option>
+          <option value="tab">Tab</option>
+        </select>
+        <button class="btn" id="fmt" type="button">格式化</button>
+        <button class="btn ghost" id="min" type="button">压缩</button>
+        <button class="btn ghost" id="check" type="button">仅校验</button>
+        <button class="btn ghost" id="swap" type="button">输入 ← 输出</button>
+        <button class="btn ghost" id="copy" type="button">复制输出</button>
+        <button class="btn ghost" id="clear" type="button">清空</button>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="input">输入</label>
+          <textarea id="input" placeholder='粘贴 JSON，例如 {"name":"demo","items":[1,2]}' spellcheck="false"></textarea>
+        </div>
+        <div class="field">
+          <label for="output">输出</label>
+          <textarea id="output" readonly placeholder="处理结果" spellcheck="false"></textarea>
+        </div>
+      </div>
+      <div class="muted" id="status">就绪</div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var input = document.getElementById('input');
+      var output = document.getElementById('output');
+      var status = document.getElementById('status');
+      var indentSel = document.getElementById('indent');
+
+      function setStatus(msg, isError) {
+        status.textContent = msg;
+        status.style.color = isError ? 'var(--wip-text)' : '';
+      }
+
+      function lineCol(text, pos) {
+        var before = text.slice(0, pos);
+        var lines = before.split('\n');
+        return { line: lines.length, col: lines[lines.length - 1].length + 1 };
+      }
+
+      function parse() {
+        var raw = input.value.replace(/^\uFEFF/, '').trim();
+        if (!raw) { setStatus('输入为空', true); return null; }
+        try {
+          var data = JSON.parse(raw);
+          setStatus('校验通过 · ' + raw.length + ' 字符 · ' + new Blob([raw]).size + ' 字节');
+          return data;
+        } catch (e) {
+          var m = /position (\d+)/i.exec(e.message);
+          var loc = m ? '（第 ' + lineCol(raw, Number(m[1])).line + ' 行，第 ' + lineCol(raw, Number(m[1])).col + ' 列）' : '';
+          setStatus('JSON 语法错误' + loc + '：' + e.message, true);
+          return null;
+        }
+      }
+
+      function run(compact) {
+        var data = parse();
+        if (data === null) { output.value = ''; return; }
+        if (compact) {
+          output.value = JSON.stringify(data);
+        } else {
+          var ind = indentSel.value === 'tab' ? '\t' : Number(indentSel.value);
+          output.value = JSON.stringify(data, null, ind);
+        }
+        setStatus(status.textContent + ' · 输出 ' + output.value.split('\n').length + ' 行');
+      }
+
+      function copy() {
+        if (!output.value) return;
+        navigator.clipboard.writeText(output.value).then(function () {
+          setStatus('已复制到剪贴板');
+        }).catch(function () {
+          output.select();
+          document.execCommand('copy');
+          setStatus('已复制到剪贴板');
+        });
+      }
+
+      document.getElementById('fmt').addEventListener('click', function () { run(false); });
+      document.getElementById('min').addEventListener('click', function () { run(true); });
+      document.getElementById('check').addEventListener('click', parse);
+      document.getElementById('copy').addEventListener('click', copy);
+      document.getElementById('swap').addEventListener('click', function () {
+        input.value = output.value;
+        output.value = '';
+        setStatus('已交换，点击格式化继续');
+      });
+      document.getElementById('clear').addEventListener('click', function () {
+        input.value = '';
+        output.value = '';
+        setStatus('就绪');
+        input.focus();
+      });
+    })();
+  </script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>符号数学与矩阵计算</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}
+.tabview{display:none;}
+.tabview.on{display:block;}
+#res{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;padding:14px;min-height:90px;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;white-space:pre-wrap;word-break:break-all;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>符号数学与矩阵计算</h1><p>math.js 精确表达式求值、化简、求导与矩阵运算</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="tabs" id="tabs">
+    <button class="btn" data-tab="expr" type="button">表达式</button>
+    <button class="btn ghost" data-tab="algebra" type="button">代数化简 / 求导</button>
+    <button class="btn ghost" data-tab="matrix" type="button">矩阵</button>
+  </div>
+
+  <div class="tabview on" id="tab-expr">
+    <div class="field"><label for="expr">表达式（支持常量 pi / e、函数、单位）</label><textarea id="expr" spellcheck="false" style="min-height:70px;">sqrt(2) * pi + 3 / 8</textarea></div>
+    <div class="row" style="margin:10px 0;"><button class="btn" id="eval" type="button">计算</button><button class="btn ghost" id="evalcopy" type="button">复制结果</button></div>
+    <div id="res"></div>
+  </div>
+
+  <div class="tabview" id="tab-algebra">
+    <div class="grid-2">
+      <div class="field"><label for="alg">表达式</label><textarea id="alg" spellcheck="false" style="min-height:70px;">2*x^2 + 4*x - x^2 + 3</textarea></div>
+      <div class="field"><label for="var">变量</label><input id="var" value="x"><div style="margin-top:10px;"><button class="btn" id="simplify" type="button">化简</button> <button class="btn ghost" id="deriv" type="button">求导</button></div></div>
+    </div>
+    <div id="res2" style="margin-top:12px;font-family:ui-monospace,monospace;font-size:15px;padding:14px;min-height:70px;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;white-space:pre-wrap;"></div>
+  </div>
+
+  <div class="tabview" id="tab-matrix">
+    <div class="grid-2">
+      <div class="field"><label for="ma">矩阵 A（JSON 数组）</label><textarea id="ma" spellcheck="false" style="min-height:100px;">[[1, 2], [3, 4]]</textarea></div>
+      <div class="field"><label for="mb">矩阵 B（用于乘法）</label><textarea id="mb" spellcheck="false" style="min-height:100px;">[[5, 6], [7, 8]]</textarea></div>
+    </div>
+    <div class="row" style="margin:10px 0;flex-wrap:wrap;">
+      <button class="btn" id="det" type="button">行列式 det(A)</button>
+      <button class="btn ghost" id="inv" type="button">逆矩阵 inv(A)</button>
+      <button class="btn ghost" id="trans" type="button">转置 Aᵀ</button>
+      <button class="btn ghost" id="mul" type="button">A × B</button>
+    </div>
+    <div id="res3" style="font-family:ui-monospace,monospace;font-size:14px;padding:14px;min-height:90px;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;white-space:pre-wrap;"></div>
+  </div>
+  <div class="muted" id="status" style="margin-top:10px;">就绪</div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+TB.require([
+  { name:'math.js', js:[
+    'https://cdn.jsdelivr.net/npm/mathjs@12.4.2/lib/browser/math.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.js'
+  ], check:function(){ return !!window.math; } }
+]).then(function(ok){
+  if(!ok) return;
+  var m = window.math;
+  function show(id, val){
+    var s;
+    try { s = m.format(val, { precision: 12 }); } catch(e){ s = String(val); }
+    $(id).textContent = s;
+  }
+  function err(id, e){ $(id).textContent = '错误：' + (e && e.message ? e.message : String(e)); }
+
+  $('eval').onclick = function(){
+    try { show('res', m.evaluate($('expr').value)); TB.status('status','计算完成'); }
+    catch(e){ err('res', e); TB.status('status','表达式错误', true); }
+  };
+  $('evalcopy').onclick = function(){ TB.copy($('res').textContent, $('evalcopy')); };
+  function algebra(fn){
+    var id = 'res2', v = $('var').value.trim() || 'x';
+    if(typeof m[fn] !== 'function'){ $(id).textContent = '当前 CDN 构建未包含 ' + fn + '，仅支持数值计算与矩阵运算'; return; }
+    try { show(id, m[fn]($('alg').value, v)); TB.status('status', fn + ' 完成'); }
+    catch(e){ err(id, e); TB.status('status','表达式错误', true); }
+  }
+  $('simplify').onclick = function(){ algebra('simplify'); };
+  $('deriv').onclick = function(){ algebra('derivative'); };
+  function matrix(op){
+    try {
+      var A = m.matrix(JSON.parse($('ma').value));
+      var out;
+      if(op==='det') out = m.det(A);
+      else if(op==='inv') out = m.inv(A);
+      else if(op==='trans') out = m.transpose(A);
+      else out = m.multiply(A, m.matrix(JSON.parse($('mb').value)));
+      show('res3', out);
+      TB.status('status', '矩阵运算完成');
+    } catch(e){ err('res3', e); TB.status('status','矩阵格式或维度错误', true); }
+  }
+  $('det').onclick = function(){ matrix('det'); };
+  $('inv').onclick = function(){ matrix('inv'); };
+  $('trans').onclick = function(){ matrix('trans'); };
+  $('mul').onclick = function(){ matrix('mul'); };
+
+  $('tabs').addEventListener('click', function(e){
+    var b = e.target.closest('[data-tab]'); if(!b) return;
+    $('tabs').querySelectorAll('button').forEach(function(x){ x.className = 'btn ghost'; });
+    b.className = 'btn';
+    document.querySelectorAll('.tabview').forEach(function(v){ v.classList.remove('on'); });
+    $('tab-' + b.getAttribute('data-tab')).classList.add('on');
+  });
+  $('eval').click();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

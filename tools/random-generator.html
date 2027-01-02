@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>随机生成</title>
+  <link rel="stylesheet" href="../assets/shell.css?v=7">
+  <script>(function(){var t=localStorage.getItem('site-theme');if(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <main class="tool-shell">
+    <header class="tool-header">
+      <div><h1>随机生成</h1><p>密码、UUID、随机整数与十六进制串 · 全部使用 crypto.getRandomValues</p></div>
+      <a class="back-link" href="../index.html">← 返回目录</a>
+    </header>
+
+    <section class="panel">
+      <h2 style="font-size:14px;margin:0 0 12px;font-weight:600;">密码生成</h2>
+      <div class="row" style="margin-bottom:10px;">
+        <label class="muted">长度</label>
+        <input id="len" type="number" min="4" max="128" value="16" style="width:80px;padding:6px 9px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+        <label class="muted">数量</label>
+        <select id="count" style="padding:6px 9px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+          <option value="1">1</option><option value="5">5</option><option value="10">10</option>
+        </select>
+        <label class="muted"><input type="checkbox" id="no-ambig" checked> 排除易混淆字符</label>
+      </div>
+      <div class="row" style="margin-bottom:12px;">
+        <label class="muted"><input type="checkbox" class="charset" data-set="lower" checked> 小写 a-z</label>
+        <label class="muted"><input type="checkbox" class="charset" data-set="upper" checked> 大写 A-Z</label>
+        <label class="muted"><input type="checkbox" class="charset" data-set="digit" checked> 数字 0-9</label>
+        <label class="muted"><input type="checkbox" class="charset" data-set="symbol" checked> 符号 !@#$%^&amp;*</label>
+      </div>
+      <div class="row" style="margin-bottom:12px;">
+        <button class="btn" id="gen-pwd" type="button">生成密码</button>
+        <span class="muted" id="entropy"></span>
+      </div>
+      <textarea id="pwd-out" readonly spellcheck="false" style="width:100%;min-height:80px;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:13px;"></textarea>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel" style="margin-bottom:0;">
+        <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">UUID v4</h2>
+        <div class="row">
+          <button class="btn" id="gen-uuid" type="button">生成 5 个</button>
+          <button class="btn ghost" id="gen-one" type="button">生成 1 个</button>
+        </div>
+        <textarea id="uuid-out" readonly spellcheck="false" style="width:100%;min-height:100px;margin-top:10px;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:13px;"></textarea>
+      </section>
+
+      <section class="panel" style="margin-bottom:0;">
+        <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">随机整数 / 十六进制</h2>
+        <div class="row" style="margin-bottom:10px;">
+          <label class="muted">最小</label><input id="min" type="number" value="1" style="width:90px;padding:6px 9px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+          <label class="muted">最大</label><input id="max" type="number" value="100" style="width:90px;padding:6px 9px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+          <button class="btn ghost" id="gen-int" type="button">取整数</button>
+          <span id="int-out" style="font-family:ui-monospace,monospace;font-weight:600;"></span>
+        </div>
+        <div class="row">
+          <label class="muted">字节数</label><input id="hexlen" type="number" min="1" max="64" value="16" style="width:80px;padding:6px 9px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+          <button class="btn ghost" id="gen-hex" type="button">生成 Hex</button>
+          <span id="hex-out" style="font-family:ui-monospace,monospace;word-break:break-all;"></span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var SETS = {
+        lower: 'abcdefghijklmnopqrstuvwxyz',
+        upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+        digit: '0123456789',
+        symbol: '!@#$%^&*'
+      };
+      var AMBIG = /[0O1lI|]/g;
+
+      function randomIndex(max) {
+        var limit = Math.floor(0x100000000 / max) * max;
+        var buf = new Uint32Array(1);
+        var x;
+        do { crypto.getRandomValues(buf); x = buf[0]; } while (x >= limit);
+        return x % max;
+      }
+      function pick(pool) { return pool[randomIndex(pool.length)]; }
+      function hex(n) {
+        var b = new Uint8Array(n);
+        crypto.getRandomValues(b);
+        return Array.from(b).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+      }
+      function uuid() {
+        if (crypto.randomUUID) return crypto.randomUUID();
+        var b = new Uint8Array(16);
+        crypto.getRandomValues(b);
+        b[6] = (b[6] & 0x0f) | 0x40;
+        b[8] = (b[8] & 0x3f) | 0x80;
+        var h = Array.from(b).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+        return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+      }
+
+      function genPwd() {
+        var pool = '';
+        document.querySelectorAll('.charset:checked').forEach(function (c) { pool += SETS[c.getAttribute('data-set')]; });
+        if (document.getElementById('no-ambig').checked) pool = pool.replace(AMBIG, '');
+        var err = document.getElementById('entropy');
+        if (pool.length < 2) { err.textContent = '请至少勾选两个字符集'; return; }
+        var len = Math.max(4, Math.min(128, parseInt(document.getElementById('len').value, 10) || 16));
+        var count = parseInt(document.getElementById('count').value, 10) || 1;
+        var lines = [];
+        for (var i = 0; i < count; i++) {
+          var s = '';
+          for (var j = 0; j < len; j++) s += pick(pool);
+          lines.push(s);
+        }
+        document.getElementById('pwd-out').value = lines.join('\n');
+        var bits = Math.round(len * Math.log2(pool.length));
+        var level = bits >= 100 ? '极强' : bits >= 70 ? '强' : bits >= 50 ? '中' : '弱';
+        err.textContent = '字符池 ' + pool.length + ' · 熵约 ' + bits + ' bit · 强度：' + level;
+      }
+
+      function genUuids(n) {
+        var lines = [];
+        for (var i = 0; i < n; i++) lines.push(uuid());
+        document.getElementById('uuid-out').value = lines.join('\n');
+      }
+
+      document.getElementById('gen-pwd').addEventListener('click', genPwd);
+      document.getElementById('gen-uuid').addEventListener('click', function () { genUuids(5); });
+      document.getElementById('gen-one').addEventListener('click', function () { genUuids(1); });
+      document.getElementById('gen-int').addEventListener('click', function () {
+        var a = parseInt(document.getElementById('min').value, 10);
+        var b = parseInt(document.getElementById('max').value, 10);
+        if (isNaN(a) || isNaN(b) || a > b) { document.getElementById('int-out').textContent = '区间无效'; return; }
+        var span = b - a + 1;
+        if (span > 0x100000000) { document.getElementById('int-out').textContent = '区间过大'; return; }
+        document.getElementById('int-out').textContent = a + randomIndex(span);
+      });
+      document.getElementById('gen-hex').addEventListener('click', function () {
+        var n = Math.max(1, Math.min(64, parseInt(document.getElementById('hexlen').value, 10) || 16));
+        document.getElementById('hex-out').textContent = hex(n);
+      });
+
+      genPwd();
+      genUuids(1);
+    })();
+  </script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书签收藏</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>书签收藏</h1><p>本地链接管理、标签筛选与检索</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="grid-2">
+    <div class="field"><label for="title">名称</label><input id="title" placeholder="站点名称"></div>
+    <div class="field"><label for="url">网址</label><input id="url" placeholder="https://..."></div>
+    <div class="field"><label for="tags">标签（逗号分隔）</label><input id="tags" placeholder="开发, 文档"></div>
+  </div>
+  <div class="row"><button class="btn" id="add" type="button">添加书签</button><button class="btn ghost" id="export" type="button">导出 JSON</button><button class="btn ghost" id="import" type="button">导入</button><input id="file" type="file" accept="application/json" style="display:none;"><span class="muted" id="status"></span></div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <input id="kw" placeholder="搜索名称、网址或标签" style="flex:1;min-width:160px;padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <select id="tagf" style="padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"><option value="">全部标签</option></select>
+  </div>
+  <div id="list" style="display:flex;flex-direction:column;gap:8px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var KEY = 'bookmarks-data';
+  var items; try { items = JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ items = []; }
+  function save(){ localStorage.setItem(KEY, JSON.stringify(items)); render(); }
+  function render(){
+    var kw = $('kw').value.toLowerCase(), tf = $('tagf').value;
+    var allTags = [];
+    items.forEach(function(x){ (x.tags||[]).forEach(function(t){ if(allTags.indexOf(t)<0) allTags.push(t); }); });
+    var sel = $('tagf'); var cur = sel.value;
+    sel.innerHTML = '<option value="">全部标签</option>';
+    allTags.forEach(function(t){ var o=TB.el('option','',t); o.value=t; sel.appendChild(o); });
+    sel.value = allTags.indexOf(cur)>=0 ? cur : '';
+    var list = items.filter(function(x){
+      if (tf && (x.tags||[]).indexOf(tf)<0) return false;
+      return !kw || (x.title+' '+x.url+' '+(x.tags||[]).join(' ')).toLowerCase().includes(kw);
+    });
+    var box = $('list'); box.innerHTML = '';
+    if (!list.length) box.appendChild(TB.el('div','muted','暂无书签'));
+    list.forEach(function(x){
+      var row = TB.el('div','panel'); row.style.cssText='padding:10px 12px;margin:0;';
+      var head = TB.el('div','row'); head.style.justifyContent='space-between';
+      var a = TB.el('a','', x.title || x.url); a.href = x.url; a.target='_blank'; a.rel='noopener'; a.style.fontWeight='600';
+      head.appendChild(a);
+      var del = TB.btn('删除', true); del.style.cssText='font-size:11px;padding:2px 8px;';
+      del.addEventListener('click', function(){ items=items.filter(function(y){return y.id!==x.id;}); save(); });
+      head.appendChild(del); row.appendChild(head);
+      row.appendChild(TB.el('div','muted',x.url));
+      var f = TB.el('div','card-foot'); (x.tags||[]).forEach(function(t){ f.appendChild(TB.tag(t)); });
+      row.appendChild(f); box.appendChild(row);
+    });
+    TB.status('status', items.length + ' 条书签');
+  }
+  $('add').addEventListener('click', function(){
+    var u = $('url').value.trim();
+    if (!/^https?:\/\//.test(u)) u = 'https://' + u;
+    if (!u || u === 'https://') { TB.status('status','请输入有效网址',true); return; }
+    var tags = $('tags').value.split(/[,，]/).map(function(s){return s.trim();}).filter(Boolean);
+    items.unshift({id:Date.now(), title:$('title').value.trim()||u, url:u, tags:tags});
+    $('title').value=$('url').value=$('tags').value=''; save();
+  });
+  $('export').addEventListener('click', function(){ TB.download('bookmarks.json', new Blob([JSON.stringify(items,null,2)],{type:'application/json'})); });
+  $('import').addEventListener('click', function(){ $('file').click(); });
+  $('file').addEventListener('change', function(){
+    this.files[0].text().then(function(s){ var a=JSON.parse(s); if(!Array.isArray(a)) throw new Error('格式错误'); items = a.concat(items); save(); })
+      .catch(function(e){ alert('导入失败：'+e.message); });
+    this.value='';
+  });
+  ['kw','tagf'].forEach(function(id){ $(id).addEventListener('input', render); });
+  render();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

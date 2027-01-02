@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工时记录</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .clock{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  .row-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--border);font-size:13px;}
+  .row-item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>工时记录</h1><p>计时或手动补录，按项目汇总，数据仅存本地</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;align-items:flex-end;">
+    <div class="field" style="flex:1 1 180px;"><label>项目 / 任务</label><input id="task" value="开发" placeholder="项目名称"></div>
+    <div class="field" style="flex:0 0 130px;"><label>手动补录 (分钟)</label><input id="manual" type="number" min="1" placeholder="如 45"></div>
+    <button class="btn" id="addManual" type="button">补录</button>
+  </div>
+</section>
+<section class="panel" style="text-align:center;">
+  <div class="muted" id="runningTask">未开始计时</div>
+  <div class="clock" id="clock">00:00:00</div>
+  <div class="row" style="justify-content:center;margin-top:12px;">
+    <button class="btn" id="start" type="button">开始</button>
+    <button class="btn ghost" id="pause" type="button" disabled>暂停</button>
+    <button class="btn ghost" id="finish" type="button" disabled>结束并保存</button>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;flex-wrap:wrap;"><strong style="font-size:14px;">汇总</strong><span id="summary"></span><button class="btn ghost" id="export" type="button" style="margin-left:auto;">导出 CSV</button><button class="btn ghost" id="clear" type="button">清空记录</button></div>
+  <div id="stats" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
+  <div id="list" style="border:1px solid var(--border);border-radius:8px;overflow:hidden;max-height:360px;overflow-y:auto;"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var KEY='ahx-time-tracker';
+var records = (function(){ try{ var d=JSON.parse(localStorage.getItem(KEY)); return Array.isArray(d)?d:[]; }catch(e){ return []; } })();
+var startAt=0, elapsed=0, timer=null, running=false;
+function save(){ localStorage.setItem(KEY,JSON.stringify(records)); }
+function hhmmss(ms){
+  var s=Math.floor(ms/1000);
+  return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(function(x){return String(x).padStart(2,'0');}).join(':');
+}
+function tick(){
+  var ms=elapsed+(running?Date.now()-startAt:0);
+  $('clock').textContent=hhmmss(ms);
+}
+function formatDay(ts){ var d=new Date(ts); return d.toLocaleDateString('zh-CN')+' '+d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}); }
+function render(){
+  var box=$('list'); box.innerHTML='';
+  var total=0, byTask={};
+  records.forEach(function(r){
+    total+=r.ms;
+    byTask[r.task]=(byTask[r.task]||0)+r.ms;
+  });
+  TB.stats($('stats'),Object.keys(byTask).map(function(k){return k+' '+(byTask[k]/3600000).toFixed(2)+'h';}));
+  $('summary').textContent='共 '+records.length+' 条 · 累计 '+(total/3600000).toFixed(2)+' 小时';
+  records.slice().reverse().forEach(function(r){
+    var d=TB.el('div','row-item');
+    d.appendChild(TB.el('span','',r.task));
+    d.appendChild(TB.el('span','muted','',formatDay(r.at)));
+    d.appendChild(TB.el('strong','',hhmmss(r.ms)));
+    var del=TB.btn('删除',true);
+    del.onclick=function(){ records=records.filter(function(x){return x.id!==r.id;}); save(); render(); };
+    d.appendChild(del);
+    box.appendChild(d);
+  });
+  if(!records.length)box.appendChild(TB.el('div','row-item','暂无记录'));
+}
+function stopTimer(saveRecord){
+  if(!running&&!elapsed)return;
+  var ms=elapsed+(running?Date.now()-startAt:0);
+  clearInterval(timer); timer=null; running=false; elapsed=0;
+  $('start').disabled=false; $('pause').disabled=true; $('finish').disabled=true;
+  $('runningTask').textContent='未开始计时';
+  if(saveRecord&&ms>=1000){
+    records.push({id:'t'+Date.now()+Math.random().toString(36).slice(2,6),task:$('task').value.trim()||'未命名',ms:ms,at:Date.now()});
+    save(); render();
+  }
+  tick();
+}
+$('start').onclick=function(){
+  if(running)return;
+  running=true; startAt=Date.now(); timer=setInterval(tick,250);
+  $('start').disabled=true; $('pause').disabled=false; $('finish').disabled=false;
+  $('runningTask').textContent='正在计时：'+($('task').value.trim()||'未命名');
+  tick();
+};
+$('pause').onclick=function(){
+  if(!running)return;
+  elapsed+=Date.now()-startAt; running=false; clearInterval(timer); timer=null;
+  $('start').disabled=false; $('pause').disabled=true; $('runningTask').textContent='已暂停';
+  tick();
+};
+$('finish').onclick=function(){ stopTimer(true); };
+$('addManual').onclick=function(){
+  var m=parseFloat($('manual').value);
+  if(!(m>0))return;
+  records.push({id:'t'+Date.now()+Math.random().toString(36).slice(2,6),task:$('task').value.trim()||'未命名',ms:Math.round(m*60000),at:Date.now()});
+  $('manual').value=''; save(); render();
+};
+$('export').onclick=function(){
+  var csv='任务,开始时间,时长(小时)\n'+records.map(function(r){return '"'+r.task.replace(/"/g,'""')+'","'+new Date(r.at).toLocaleString('zh-CN')+'",'+(r.ms/3600000).toFixed(4);}).join('\n');
+  TB.download('time-tracker.csv',new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+};
+$('clear').onclick=function(){ if(confirm('清空全部工时记录？')){ records=[]; save(); render(); } };
+$('task').addEventListener('input',function(){ if(running)$('runningTask').textContent='正在计时：'+(this.value.trim()||'未命名'); });
+tick(); render();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

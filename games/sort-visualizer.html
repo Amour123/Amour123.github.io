@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>排序可视化</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>排序可视化</h1><p>冒泡、选择、插入、快排、归并过程动画对比</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <label class="muted">算法</label>
+    <select id="alg" style="padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+      <option value="bubble">冒泡排序</option><option value="selection">选择排序</option>
+      <option value="insertion">插入排序</option><option value="quick">快速排序</option><option value="merge">归并排序</option>
+    </select>
+    <button class="btn" id="start" type="button">开始</button>
+    <button class="btn ghost" id="shuffle" type="button">打乱</button>
+    <label class="muted">数量 <input id="n" type="range" min="16" max="100" value="50" style="width:100px;accent-color:var(--accent);"></label>
+    <label class="muted">速度 <input id="speed" type="range" min="1" max="40" value="10" style="width:90px;accent-color:var(--accent);"></label>
+    <span class="muted" id="status"></span>
+  </div>
+  <canvas id="cv" width="900" height="360" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;"></canvas>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d'), arr=[], hi=[], steps=0, gen=null, raf=0, playing=false;
+  function col(n,d){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||d; }
+  function snap(a, h){ return {a:a.slice(), hi:h||[]}; }
+  function* bubble(a){
+    for(var i=0;i<a.length;i++) for(var j=0;j<a.length-1-i;j++){
+      yield snap(a,[j,j+1]);
+      if(a[j]>a[j+1]){ var t=a[j];a[j]=a[j+1];a[j+1]=t; yield snap(a,[j,j+1]); }
+    }
+  }
+  function* selection(a){
+    for(var i=0;i<a.length;i++){
+      var m=i;
+      for(var j=i+1;j<a.length;j++){ yield snap(a,[m,j]); if(a[j]<a[m]) m=j; }
+      var t=a[i];a[i]=a[m];a[m]=t; yield snap(a,[i,m]);
+    }
+  }
+  function* insertion(a){
+    for(var i=1;i<a.length;i++){
+      var v=a[i], j=i-1;
+      while(j>=0 && a[j]>v){ a[j+1]=a[j]; yield snap(a,[j,j+1]); j--; }
+      a[j+1]=v; yield snap(a,[j+1]);
+    }
+  }
+  function* quick(a){
+    function* qs(lo,hi){
+      if(lo>=hi) return;
+      var p=a[hi], i=lo;
+      for(var j=lo;j<hi;j++){
+        yield snap(a,[j,hi]);
+        if(a[j]<p){ var t=a[i];a[i]=a[j];a[j]=t; yield snap(a,[i,j]); i++; }
+      }
+      var t2=a[i];a[i]=a[hi];a[hi]=t2; yield snap(a,[i,hi]);
+      yield* qs(lo,i-1); yield* qs(i+1,hi);
+    }
+    yield* qs(0,a.length-1);
+  }
+  function* merge(a){
+    function* ms(lo,hi){
+      if(hi-lo<=1) return;
+      var mid=(lo+hi)>>1;
+      yield* ms(lo,mid); yield* ms(mid,hi);
+      var tmp=[], i=lo, j=mid;
+      while(i<mid&&j<hi){ yield snap(a,[i,j]); tmp.push(a[i]<=a[j]?a[i++]:a[j++]); }
+      while(i<mid) tmp.push(a[i++]); while(j<hi) tmp.push(a[j++]);
+      for(var k=0;k<tmp.length;k++){ a[lo+k]=tmp[k]; yield snap(a,[lo+k]); }
+    }
+    yield* ms(0,a.length);
+  }
+  var ALG={bubble:bubble,selection:selection,insertion:insertion,quick:quick,merge:merge};
+  function draw(){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    var n=arr.length, bw=cv.width/n, base=col('--viz-series-1','#2f6feb'), active=col('--viz-series-3','#e8704f');
+    var max=Math.max.apply(null,arr.concat([1]));
+    arr.forEach(function(v,i){
+      var h=(v/max)*(cv.height-20);
+      ctx.fillStyle=hi.indexOf(i)>=0?active:base;
+      ctx.fillRect(i*bw+1, cv.height-h, Math.max(1,bw-2), h);
+    });
+  }
+  function shuffle(){
+    cancelAnimationFrame(raf); playing=false; gen=null; hi=[]; steps=0;
+    var n=+$('n').value;
+    arr=Array.from({length:n},function(_,i){return i+1;});
+    for(var i=n-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=arr[i];arr[i]=arr[j];arr[j]=t;}
+    draw(); $('status').textContent='已打乱 '+n+' 个元素';
+  }
+  function tick(){
+    if(!playing) return;
+    var per=+$('speed').value;
+    for(var s=0;s<per;s++){
+      var r=gen.next();
+      if(r.done){ playing=false; hi=[]; draw(); $('status').textContent='排序完成 · '+steps+' 步'; return; }
+      arr=r.value.a; hi=r.value.hi; steps++;
+    }
+    draw(); $('status').textContent='排序中 · '+steps+' 步';
+    raf=requestAnimationFrame(tick);
+  }
+  $('start').addEventListener('click', function(){
+    if(playing) return;
+    gen=ALG[$('alg').value](arr); playing=true; steps=0; raf=requestAnimationFrame(tick);
+  });
+  $('shuffle').addEventListener('click', shuffle);
+  $('n').addEventListener('input', shuffle);
+  shuffle();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

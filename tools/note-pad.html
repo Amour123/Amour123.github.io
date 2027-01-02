@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地笔记</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>本地笔记</h1><p>多标签笔记、自动保存与全文搜索 · localStorage</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <input id="kw" placeholder="搜索标题或正文" style="flex:1;min-width:160px;padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <button class="btn" id="new" type="button">+ 新建</button>
+    <button class="btn ghost" id="del" type="button">删除当前</button>
+    <button class="btn ghost" id="export" type="button">导出全部</button>
+  </div>
+  <div class="row" id="tabs" style="gap:6px;"></div>
+</section>
+
+<section class="panel">
+  <div class="field"><label for="title">标题</label><input id="title" placeholder="笔记标题"></div>
+  <div class="field"><label for="body">正文 <span class="muted" id="status"></span></label><textarea id="body" style="min-height:320px;"></textarea></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var KEY = 'notepad-data';
+  var data; try { data = JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ data = []; }
+  if (!data.length) data = [{id:1,title:'第一条笔记',body:'内容自动保存在本机浏览器。',time:Date.now()}];
+  var active = data[0].id, timer = null;
+  function persist(){ localStorage.setItem(KEY, JSON.stringify(data)); }
+  function tabs(){
+    var kw = $('kw').value.toLowerCase();
+    var box = $('tabs'); box.innerHTML = '';
+    data.filter(function(n){ return !kw || (n.title+n.body).toLowerCase().includes(kw); }).forEach(function(n){
+      var b = TB.btn(n.title || '(无标题)', n.id!==active);
+      b.style.fontSize='12px'; b.style.padding='5px 10px';
+      b.addEventListener('click', function(){ active=n.id; tabs(); load(); });
+      box.appendChild(b);
+    });
+  }
+  function load(){
+    var n = data.find(function(x){ return x.id===active; });
+    $('title').value = n ? n.title : '';
+    $('body').value = n ? n.body : '';
+    TB.status('status', n ? '· ' + new Date(n.time).toLocaleString('zh-CN') : '');
+  }
+  function edit(){
+    var n = data.find(function(x){ return x.id===active; });
+    if (!n) return;
+    n.title = $('title').value; n.body = $('body').value; n.time = Date.now();
+    clearTimeout(timer);
+    timer = setTimeout(function(){ persist(); tabs(); TB.status('status','· 已自动保存'); }, 300);
+  }
+  $('new').addEventListener('click', function(){
+    var id = Date.now();
+    data.unshift({id:id,title:'新笔记 ' + (data.length+1),body:'',time:Date.now()});
+    active = id; persist(); tabs(); load(); $('title').focus();
+  });
+  $('del').addEventListener('click', function(){
+    if (!confirm('删除当前笔记？')) return;
+    data = data.filter(function(x){ return x.id!==active; });
+    if (!data.length) data = [{id:Date.now(),title:'新笔记',body:'',time:Date.now()}];
+    active = data[0].id; persist(); tabs(); load();
+  });
+  $('export').addEventListener('click', function(){ TB.download('notes.json', new Blob([JSON.stringify(data,null,2)],{type:'application/json'})); });
+  ['title','body'].forEach(function(id){ $(id).addEventListener('input', edit); });
+  $('kw').addEventListener('input', tabs);
+  tabs(); load();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

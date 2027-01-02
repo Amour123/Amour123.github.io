@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>语音互转</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>语音互转</h1><p>Web Speech API 语音转文字与文字朗读</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">语音转文字</h2>
+  <div class="row" style="margin-bottom:10px;">
+    <button class="btn" id="rec" type="button">开始识别</button>
+    <button class="btn ghost" id="rec-stop" type="button" disabled>停止</button>
+    <button class="btn ghost" id="copy" type="button">复制结果</button>
+    <span class="muted" id="st1">需麦克风权限与浏览器支持</span>
+  </div>
+  <textarea id="asr" readonly placeholder="识别结果将显示在这里..." style="width:100%;min-height:130px;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"></textarea>
+</section>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">文字朗读</h2>
+  <div class="row" style="margin-bottom:10px;">
+    <label class="muted">语速</label><input id="rate" type="range" min="0.5" max="2" step="0.1" value="1" style="width:120px;accent-color:var(--accent);">
+    <span id="ratev" class="muted">1.0</span>
+    <label class="muted">音调</label><input id="pitch" type="range" min="0.5" max="2" step="0.1" value="1" style="width:120px;accent-color:var(--accent);">
+    <select id="voice" style="padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;max-width:180px;"></select>
+    <button class="btn" id="speak" type="button">朗读</button>
+    <button class="btn ghost" id="speak-stop" type="button">停止</button>
+  </div>
+  <textarea id="tts" placeholder="输入要朗读的文字..." style="width:100%;min-height:130px;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">欢迎使用纯前端语音工具，所有处理都在本机浏览器完成。</textarea>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null, finalText = '';
+  if (SR) {
+    rec = new SR();
+    rec.lang='zh-CN'; rec.continuous=true; rec.interimResults=true;
+    rec.onresult=function(e){
+      var fin='', tmp='';
+      for(var i=e.resultIndex;i<e.results.length;i++){
+        if(e.results[i].isFinal) { finalText += e.results[i][0].transcript; }
+        else tmp += e.results[i][0].transcript;
+      }
+      $('asr').value = finalText + tmp;
+    };
+    rec.onerror=function(e){ TB.status('st1','识别错误：'+e.error,true); };
+    rec.onend=function(){ $('rec').disabled=false; $('rec-stop').disabled=true; TB.status('st1','识别结束'); };
+  }
+  $('rec').addEventListener('click', function(){
+    if(!rec){ TB.status('st1','当前浏览器不支持 SpeechRecognition（建议 Chrome/Edge）',true); return; }
+    finalText=''; $('asr').value='';
+    try { rec.start(); $('rec').disabled=true; $('rec-stop').disabled=false; TB.status('st1','正在聆听...'); }
+    catch(e){ TB.status('st1','启动失败：'+e.message,true); }
+  });
+  $('rec-stop').addEventListener('click', function(){ rec && rec.stop(); });
+  $('copy').addEventListener('click', function(){ TB.copy($('asr').value, this); });
+
+  function voices(){
+    if(!('speechSynthesis' in window)) return;
+    var sel=$('voice'), vs=speechSynthesis.getVoices();
+    sel.innerHTML='';
+    vs.filter(function(v){ return /zh|cmn/i.test(v.lang); }).concat(vs.slice(0,5)).forEach(function(v){
+      var o=TB.el('option','',v.name+' ('+v.lang+')'); o.value=v.name; sel.appendChild(o);
+    });
+  }
+  if ('speechSynthesis' in window) { voices(); speechSynthesis.onvoiceschanged=voices; }
+  $('rate').addEventListener('input', function(){ $('ratev').textContent=(+this.value).toFixed(1); });
+  $('speak').addEventListener('click', function(){
+    if(!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance($('tts').value);
+    u.lang='zh-CN'; u.rate=+$('rate').value; u.pitch=+$('pitch').value;
+    var v=speechSynthesis.getVoices().find(function(x){return x.name===$('voice').value;});
+    if(v) u.voice=v;
+    speechSynthesis.speak(u);
+  });
+  $('speak-stop').addEventListener('click', function(){ 'speechSynthesis' in window && speechSynthesis.cancel(); });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

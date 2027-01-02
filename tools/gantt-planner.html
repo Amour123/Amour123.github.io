@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目甘特图</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#gantt{min-height:340px;overflow:auto;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:12px;}
+#gantt .task_text{fill:#1e293b;}
+#gantt .task_bar{stroke:none;}
+:root[data-theme="dark"] #gantt{color:#e2e8f0;}
+:root[data-theme="dark"] #gantt .task_text{fill:#e2e8f0;}
+:root[data-theme="dark"] #gantt .tick{stroke:#334155;}
+:root[data-theme="dark"] #gantt .tick_text{fill:#94a3b8;}
+:root[data-theme="dark"] #gantt .today{stroke:#66a0ff;}
+:root[data-theme="dark"] #gantt .bar-wrapper:hover .bar-progress{opacity:.9;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>项目甘特图</h1><p>frappe-gantt 任务排期、依赖连线、进度拖拽与视图切换</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <select id="mode" style="width:auto;"><option value="Quarter Day">四分之一日</option><option value="Half Day">半日</option><option value="Day" selected>日</option><option value="Week">周</option><option value="Month">月</option><option value="Year">年</option></select>
+    <button class="btn" id="draw" type="button">渲染</button>
+    <button class="btn ghost" id="svg" type="button">导出 SVG</button>
+    <span class="muted" id="status">支持直接拖拽调整进度与日期</span>
+  </div>
+  <div class="grid-2" style="grid-template-columns:minmax(260px,0.85fr) minmax(340px,1.4fr);">
+    <div class="field"><label for="data">任务数据 JSON</label><textarea id="data" spellcheck="false" style="min-height:360px;font-size:12px;"></textarea></div>
+    <div class="field"><label>时间线</label><div id="gantt"></div></div>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var SAMPLE = [
+  {id:'t1',name:'需求与语料盘点',start:'2027-01-04',end:'2027-01-08',progress:100,dependencies:''},
+  {id:'t2',name:'数据清洗与切片',start:'2027-01-09',end:'2027-01-15',progress:70,dependencies:'t1'},
+  {id:'t3',name:'向量索引构建',start:'2027-01-14',end:'2027-01-20',progress:30,dependencies:'t2'},
+  {id:'t4',name:'召回与重排调优',start:'2027-01-21',end:'2027-01-28',progress:0,dependencies:'t3'},
+  {id:'t5',name:'前端目录页',start:'2027-01-11',end:'2027-01-18',progress:85,dependencies:''},
+  {id:'t6',name:'联调与压测',start:'2027-01-29',end:'2027-02-05',progress:0,dependencies:'t4'},
+  {id:'t7',name:'灰度发布',start:'2027-02-06',end:'2027-02-10',progress:0,dependencies:'t6'}
+];
+TB.require([
+  { name:'frappe-gantt', css:[
+    'https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.css',
+    'https://cdnjs.cloudflare.com/ajax/libs/frappe-gantt/0.6.1/frappe-gantt.css'
+  ] },
+  { name:'frappe-gantt', js:[
+    'https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/frappe-gantt/0.6.1/frappe-gantt.min.js'
+  ], check:function(){ return !!window.Gantt; } }
+]).then(function(ok){
+  if(!ok) return;
+  var gantt = null;
+  function draw(){
+    var tasks;
+    try { tasks = JSON.parse($('data').value); } catch(e){ TB.status('status','JSON 错误：'+e.message,true); return; }
+    if(!Array.isArray(tasks)){ TB.status('status','任务需为数组',true); return; }
+    $('gantt').innerHTML = '';
+    try {
+      gantt = new window.Gantt('#gantt', tasks, {
+        view_mode: $('mode').value,
+        bar_height: 30,
+        bar_corner_radius: 6,
+        padding: 22,
+        on_click: function(t){ TB.status('status', t.name + ' · ' + t.start + ' → ' + t.end + ' · 进度 ' + t.progress + '%'); },
+        on_date_change: function(t, s, e){ t.start = s; t.end = e; TB.status('status','已更新 ' + t.name + ' 的日期'); },
+        on_progress_change: function(t, p){ t.progress = p; TB.status('status', t.name + ' 进度 ' + p + '%'); }
+      });
+      TB.status('status', tasks.length + ' 项任务 · 可拖拽调整');
+    } catch(e){ TB.status('status','渲染失败：'+e.message,true); }
+  }
+  $('draw').onclick = draw;
+  $('mode').addEventListener('change', function(){ if(gantt) gantt.change_view_mode($('mode').value); });
+  $('svg').onclick = function(){
+    var svg = $('gantt').querySelector('svg'); if(!svg) return;
+    var s = svg.outerHTML;
+    if(s.indexOf('xmlns=')===-1) s = s.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"');
+    TB.download('gantt.svg', new Blob([s], {type:'image/svg+xml'}));
+  };
+  $('data').value = JSON.stringify(SAMPLE, null, 2);
+  draw();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

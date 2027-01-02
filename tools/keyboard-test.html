@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>键盘按键测试</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .key{display:grid;place-items:center;min-width:80px;min-height:80px;padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-alt);text-align:center;}
+  .key b{font-size:22px;line-height:1.1;word-break:break-all;}
+  .key span{font-size:11px;color:var(--text-sub);margin-top:6px;display:block;}
+  .mods{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+  .mods span{padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);font-size:11px;color:var(--text-sub);}
+  .mods span.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .log{max-height:160px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.8;color:var(--text-sub);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>键盘按键测试</h1><p>检测按键是否灵敏、查看 key / code / keyCode 与组合键，排查键盘故障</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="mods" id="mods"><span data-k="ctrl">Ctrl</span><span data-k="shift">Shift</span><span data-k="alt">Alt</span><span data-k="meta">Meta</span><span data-k="caps">CapsLock</span></div>
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+    <div class="key" id="keybox" style="min-width:150px;min-height:110px;"><div><b id="kmain">请按键</b><span id="ksub">点击页面后按下任意键</span></div></div>
+    <div style="flex:1;min-width:220px;"><strong>按键日志</strong><div class="log" id="log">等待输入...</div></div>
+  </div>
+  <div class="row" style="margin-top:12px;"><button class="btn ghost" id="clear" type="button">清空日志</button><span class="muted" id="status">已检测 0 次按键</span></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var count=0, logs=[];
+  function modsOf(e){
+    return ['ctrl','shift','alt','meta','caps'].filter(function(k){
+      return k==='caps'?e.getModifierState&&e.getModifierState('CapsLock'):e[k+'Key'];
+    });
+  }
+  document.addEventListener('keydown',function(e){
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k')return;
+    e.preventDefault();
+    count++;
+    var mods=modsOf(e);
+    document.querySelectorAll('#mods span').forEach(function(s){s.classList.toggle('on',mods.indexOf(s.dataset.k)!==-1);});
+    var label=e.key===' '?'Space':e.key;
+    $('kmain').textContent=label;
+    $('ksub').textContent='code: '+e.code+' · keyCode: '+e.keyCode;
+    logs.unshift('['+new Date().toLocaleTimeString()+'] '+label+'  (code='+e.code+', keyCode='+e.keyCode+(mods.length?', mods='+mods.join('+'):'')+')');
+    logs=logs.slice(0,80);
+    $('log').textContent=logs.join('\n');
+    $('status').textContent='已检测 '+count+' 次按键';
+  });
+  document.addEventListener('keyup',function(e){
+    document.querySelectorAll('#mods span').forEach(function(s){s.classList.toggle('on',modsOf(e).indexOf(s.dataset.k)!==-1);});
+  });
+  $('clear').addEventListener('click',function(){logs=[];$('log').textContent='等待输入...';count=0;$('status').textContent='已检测 0 次按键';});
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

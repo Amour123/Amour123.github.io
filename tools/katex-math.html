@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaTeX 公式渲染</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#preview{min-height:220px;padding:20px;overflow:auto;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;line-height:2.2;}
+#preview .katex-display{margin:0.6em 0;}
+.snippets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+#err{color:var(--wip-text);font-size:12px;white-space:pre-wrap;margin-top:8px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>LaTeX 公式渲染</h1><p>KaTeX 实时排版，支持行内公式、独立公式与常用模板插入</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field" style="margin-bottom:10px;"><label>常用模板（点击插入）</label><div class="snippets" id="snippets"></div></div>
+  <div class="grid-2">
+    <div class="field"><label for="src">LaTeX 源码</label><textarea id="src" spellcheck="false" style="min-height:240px;font-size:13px;" placeholder="输入 $E=mc^2$ 或 $$...$$"></textarea></div>
+    <div class="field"><label>公式预览</label><div id="preview"></div><div id="err"></div></div>
+  </div>
+  <div class="row" style="margin-top:12px;flex-wrap:wrap;">
+    <button class="btn" id="render" type="button">渲染</button>
+    <button class="btn ghost" id="copy" type="button">复制 LaTeX</button>
+    <button class="btn ghost" id="copyhtml" type="button">复制 HTML</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var TPL = {
+  '分式': '$$\\frac{a+b}{c+d}$$',
+  '求和': '$$\\sum_{i=1}^{n} x_i = \\bar{x} \\cdot n$$',
+  '积分': '$$\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}$$',
+  '极限': '$$\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$$',
+  '矩阵': '$$\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}$$',
+  '分段': '$$f(x)=\\begin{cases} x^2, & x \\ge 0 \\\\ -x, & x < 0 \\end{cases}$$',
+  '希腊字母': '$\\alpha\\ \\beta\\ \\gamma\\ \\theta\\ \\lambda\\ \\mu\\ \\sigma\\ \\omega$',
+  '向量': '$$\\vec{v} \\cdot \\vec{w} = \\|\\vec{v}\\|\\,\\|\\vec{w}\\|\\cos\\theta$$'
+};
+TB.require([
+  { name:'KaTeX', css:[
+    'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css',
+    'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css'
+  ] },
+  { name:'KaTeX', js:[
+    'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js'
+  ], check:function(){ return !!window.katex; } }
+]).then(function(ok){
+  if(!ok) return;
+  function render(){
+    var src = $('src').value;
+    var out = '', err = '';
+    var re = /(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g, last = 0, m;
+    function text(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>'); }
+    while((m = re.exec(src)) !== null){
+      out += text(src.slice(last, m.index));
+      var token = m[0], display = token.slice(0,2) === '$$', math = token.slice(display?2:1, display?-2:-1);
+      try { out += window.katex.renderToString(math, { displayMode:display, throwOnError:true }); }
+      catch(e){ err += (e.message || String(e)) + '\n'; out += '<code style="color:var(--wip-text)">'+text(token)+'</code>'; }
+      last = re.lastIndex;
+    }
+    out += text(src.slice(last));
+    $('preview').innerHTML = out || '<span class="muted">输入 LaTeX 公式后实时渲染</span>';
+    $('err').textContent = err;
+    TB.status('status', err ? '有语法错误' : '渲染完成', !!err);
+  }
+  Object.keys(TPL).forEach(function(k){
+    var b = TB.btn(k, true);
+    b.onclick = function(){
+      var ta = $('src');
+      ta.value = (ta.value ? ta.value.trimEnd() + '\n\n' : '') + TPL[k];
+      render(); ta.focus();
+    };
+    $('snippets').appendChild(b);
+  });
+  $('render').onclick = render;
+  $('copy').onclick = function(){ TB.copy($('src').value, $('copy')); };
+  $('copyhtml').onclick = function(){ TB.copy($('preview').innerHTML, $('copyhtml')); };
+  $('src').addEventListener('input', render);
+  $('src').value = TPL['求和'] + '\n\n行内公式：$E = mc^2$，向量内积见下：\n' + TPL['向量'];
+  render();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

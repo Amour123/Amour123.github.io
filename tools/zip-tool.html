@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZIP 打包与解压</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.view{display:none;}.view.on{display:block;}
+.drop{border:1.5px dashed var(--border);border-radius:10px;padding:24px;text-align:center;color:var(--text-sub);font-size:13px;background:var(--surface-alt);cursor:pointer;}
+.files{display:flex;flex-direction:column;gap:5px;max-height:280px;overflow:auto;margin-top:10px;}
+.f{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:12px;}
+.f b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tabs{display:flex;gap:6px;margin-bottom:12px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>ZIP 打包与解压</h1><p>JSZip 在浏览器内查看、解压与打包文件，不上传任何数据</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="tabs" id="tabs">
+    <button class="btn" data-v="unzip" type="button">解压 / 查看</button>
+    <button class="btn ghost" data-v="zip" type="button">打包下载</button>
+  </div>
+  <div class="view on" id="view-unzip">
+    <div class="drop" id="dz">点击选择或拖入 .zip 文件</div>
+    <input type="file" id="zf" accept=".zip,application/zip" hidden>
+    <div class="row" style="margin:10px 0;"><span class="muted" id="status">尚未载入压缩包</span></div>
+    <div class="files" id="flist"></div>
+    <div class="field" style="margin-top:10px;"><label for="pv">文本预览</label><textarea id="pv" readonly spellcheck="false" style="min-height:140px;"></textarea></div>
+  </div>
+  <div class="view" id="view-zip">
+    <div class="drop" id="dz2">点击选择或拖入要打包的文件（可多选）</div>
+    <input type="file" id="files" multiple hidden>
+    <div class="row" style="margin:10px 0;flex-wrap:wrap;">
+      <input id="fname" placeholder="文本文件名，如 note.txt" style="width:auto;flex:1 1 160px;">
+      <input id="ftext" placeholder="文本内容" style="width:auto;flex:2 1 240px;">
+      <button class="btn ghost" id="addtext" type="button">添加文本文件</button>
+      <select id="level" style="width:auto;"><option value="6">标准压缩</option><option value="0">仅存储</option><option value="9">最高压缩</option></select>
+      <button class="btn" id="pack" type="button">生成 ZIP</button>
+    </div>
+    <div class="files" id="plist"></div>
+    <div class="muted" id="status2" style="margin-top:8px;">等待添加文件</div>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+TB.require([
+  { name:'JSZip', js:[
+    'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
+  ], check:function(){ return !!window.JSZip; } }
+]).then(function(ok){
+  if(!ok) return;
+  var z = null, pending = [];
+  function fmt(n){ return n < 1024 ? n + ' B' : (n/1024).toFixed(1) + ' KB'; }
+
+  function showZip(){
+    var box = $('flist'); box.innerHTML = '';
+    var names = Object.keys(z.files).filter(function(k){ return !z.files[k].dir; });
+    if(!names.length){ box.innerHTML='<span class="muted">压缩包为空</span>'; return; }
+    names.forEach(function(name){
+      var f = z.files[name];
+      var row = TB.el('div','f');
+      var b = TB.el('b','', name);
+      var s = TB.el('span','', fmt(f._data ? f._data.uncompressedSize : 0));
+      s.style.color='var(--text-sub)';
+      var view = TB.btn('预览文本', true);
+      view.onclick = function(){
+        f.async('string').then(function(t){ $('pv').value = t.slice(0, 200000); })
+          .catch(function(){ $('pv').value = '二进制文件，无法以文本预览'; });
+      };
+      var dl = TB.btn('下载', true);
+      dl.onclick = function(){
+        f.async('blob').then(function(blob){ TB.download(name.split('/').pop(), blob); });
+      };
+      row.append(b, s, view, dl);
+      box.appendChild(row);
+    });
+    TB.status('status', names.length + ' 个文件');
+  }
+  function loadZip(file){
+    file.arrayBuffer().then(function(b){ return window.JSZip.loadAsync(b); }).then(function(zip){
+      z = zip; showZip();
+    }).catch(function(e){ TB.status('status','无法读取 ZIP：'+e.message,true); });
+  }
+  $('dz').onclick = function(){ $('zf').click(); };
+  $('dz').addEventListener('dragover', function(e){ e.preventDefault(); });
+  $('dz').addEventListener('drop', function(e){ e.preventDefault(); if(e.dataTransfer.files[0]) loadZip(e.dataTransfer.files[0]); });
+  $('zf').addEventListener('change', function(e){ if(e.target.files[0]) loadZip(e.target.files[0]); e.target.value=''; });
+
+  function showPending(){
+    var box = $('plist'); box.innerHTML = '';
+    if(!pending.length){ box.innerHTML='<span class="muted">尚未添加文件</span>'; return; }
+    pending.forEach(function(p, i){
+      var row = TB.el('div','f');
+      var b = TB.el('b','', p.name + ' · ' + fmt(p.size));
+      var del = TB.btn('移除', true);
+      del.onclick = function(){ pending.splice(i,1); showPending(); };
+      row.append(b, del); box.appendChild(row);
+    });
+    TB.status2('status2', pending.length + ' 个待打包文件');
+  }
+  function addFiles(list){
+    Array.from(list).forEach(function(f){ pending.push({ name:f.name, blob:f, size:f.size }); });
+    showPending();
+  }
+  $('dz2').onclick = function(){ $('files').click(); };
+  $('dz2').addEventListener('dragover', function(e){ e.preventDefault(); });
+  $('dz2').addEventListener('drop', function(e){ e.preventDefault(); addFiles(e.dataTransfer.files || []); });
+  $('files').addEventListener('change', function(e){ addFiles(e.target.files || []); e.target.value=''; });
+  $('addtext').onclick = function(){
+    var name = $('fname').value.trim() || 'note.txt';
+    var txt = $('ftext').value;
+    pending.push({ name:name, blob:new Blob([txt], {type:'text/plain;charset=utf-8'}), size:new Blob([txt]).size });
+    $('fname').value=''; $('ftext').value='';
+    showPending();
+  };
+  $('pack').onclick = function(){
+    if(!pending.length){ TB.status2('status2','请先添加文件',true); return; }
+    var out = new window.JSZip();
+    var opt = { compression: +$('level').value === 0 ? 'STORE' : 'DEFLATE', compressionOptions:{ level:+$('level').value } };
+    pending.forEach(function(p){ out.file(p.name, p.blob, opt); });
+    out.generateAsync({ type:'blob', compression:'DEFLATE', compressionOptions:{ level:+$('level').value } }).then(function(blob){
+      TB.download('archive.zip', blob);
+      TB.status2('status2','已生成 archive.zip · ' + fmt(blob.size));
+    });
+  };
+  $('tabs').addEventListener('click', function(e){
+    var b = e.target.closest('[data-v]'); if(!b) return;
+    $('tabs').querySelectorAll('button').forEach(function(x){ x.className='btn ghost'; });
+    b.className='btn';
+    document.querySelectorAll('.view').forEach(function(v){ v.classList.remove('on'); });
+    $('view-' + b.getAttribute('data-v')).classList.add('on');
+  });
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

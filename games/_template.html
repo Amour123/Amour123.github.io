@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新游戏</title>
+  <link rel="stylesheet" href="../assets/shell.css?v=7">
+  <script>
+    (function () {
+      var t = localStorage.getItem('site-theme');
+      if (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+      if (t) document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+</head>
+<body>
+  <main class="tool-shell">
+    <header class="tool-header">
+      <div>
+        <h1>游戏名称</h1>
+        <p>操作说明与规则</p>
+      </div>
+      <a class="back-link" href="../index.html">← 返回目录</a>
+    </header>
+
+    <section class="panel">
+      <div class="row" style="margin-bottom: 12px;">
+        <button class="btn" id="start" type="button">开始</button>
+        <button class="btn ghost" id="reset" type="button">重置</button>
+        <span class="muted" id="score">得分 0</span>
+      </div>
+      <canvas id="stage" width="640" height="400" style="width:100%;max-width:640px;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;display:block;"></canvas>
+      <p class="muted" style="margin:10px 0 0;">键盘或鼠标操作说明写在这里。</p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var canvas = document.getElementById('stage');
+      var ctx = canvas.getContext('2d');
+      var scoreEl = document.getElementById('score');
+      var running = false;
+      var raf = 0;
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#888';
+        ctx.font = '16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Canvas 画布已就绪', canvas.width / 2, canvas.height / 2);
+      }
+
+      function loop() {
+        if (!running) return;
+        draw();
+        raf = requestAnimationFrame(loop);
+      }
+
+      document.getElementById('start').addEventListener('click', function () {
+        if (running) return;
+        running = true;
+        scoreEl.textContent = '运行中';
+        loop();
+      });
+      document.getElementById('reset').addEventListener('click', function () {
+        running = false;
+        cancelAnimationFrame(raf);
+        scoreEl.textContent = '得分 0';
+        draw();
+      });
+      draw();
+    })();
+  </script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

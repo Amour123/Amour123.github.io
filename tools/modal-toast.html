@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模态框与 Toast</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>模态框与 Toast</h1><p>焦点管理、ESC 关闭、轻提示队列 · 原生实现</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row">
+    <button class="btn" id="open" type="button">打开模态框</button>
+    <button class="btn ghost" id="toast-ok" type="button">成功提示</button>
+    <button class="btn ghost" id="toast-err" type="button">错误提示</button>
+    <button class="btn ghost" id="toast-burst" type="button">演示队列</button>
+  </div>
+</section>
+
+<section class="panel">
+  <strong style="font-size:14px;">Toast 队列容器</strong>
+  <div id="toasts" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;"></div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:8px;"><strong style="font-size:14px;">核心代码（可直接复制使用）</strong><button class="btn ghost" id="copy" type="button">复制代码</button></div>
+  <textarea id="code" readonly style="width:100%;min-height:220px;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:12px;line-height:1.6;"></textarea>
+</section>
+</main>
+
+<div id="modal" style="position:fixed;inset:0;z-index:100;background:rgba(0,0,0,0.45);display:none;align-items:center;justify-content:center;padding:20px;">
+  <div role="dialog" aria-modal="true" aria-labelledby="m-title" style="width:100%;max-width:420px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;">
+    <h2 id="m-title" style="margin:0 0 8px;font-size:16px;">示例模态框</h2>
+    <p class="muted" style="margin:0 0 16px;">支持 ESC 关闭、点击遮罩关闭、打开时自动聚焦，关闭后焦点回到触发按钮。</p>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn ghost" id="cancel" type="button">取消</button>
+      <button class="btn" id="confirm" type="button">确定</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  var modal = document.getElementById('modal'), opener = document.getElementById('open');
+  function openModal(){
+    modal.style.display = 'flex';
+    document.getElementById('confirm').focus();
+    document.addEventListener('keydown', onKey);
+  }
+  function closeModal(){
+    modal.style.display = 'none';
+    document.removeEventListener('keydown', onKey);
+    opener.focus();
+  }
+  function onKey(e){ if (e.key === 'Escape') closeModal(); }
+  opener.addEventListener('click', openModal);
+  document.getElementById('cancel').addEventListener('click', closeModal);
+  document.getElementById('confirm').addEventListener('click', function(){ closeModal(); toast('已确认操作', 'ok'); });
+  modal.addEventListener('click', function(e){ if (e.target === modal) closeModal(); });
+
+  function toast(msg, type){
+    var box = document.getElementById('toasts');
+    var item = TB.el('div','panel',msg);
+    var bg = type==='err' ? 'var(--wip-bg)' : 'var(--ok-bg)';
+    var fg = type==='err' ? 'var(--wip-text)' : 'var(--ok-text)';
+    item.style.cssText = 'margin:0;padding:10px 14px;background:'+bg+';color:'+fg+';border:none;font-weight:500;';
+    box.appendChild(item);
+    setTimeout(function(){ item.remove(); }, 2600);
+  }
+  document.getElementById('toast-ok').addEventListener('click', function(){ toast('保存成功', 'ok'); });
+  document.getElementById('toast-err').addEventListener('click', function(){ toast('请求失败，请重试', 'err'); });
+  document.getElementById('toast-burst').addEventListener('click', function(){
+    ['第 1 条消息','第 2 条消息','第 3 条消息'].forEach(function(m,i){ setTimeout(function(){ toast(m,'ok'); }, i*300); });
+  });
+
+  document.getElementById('code').value = [
+    '<!-- HTML -->',
+    '<button id="openBtn">打开模态框</button>',
+    '<div id="modal" class="modal" hidden>',
+    '  <div class="dialog" role="dialog" aria-modal="true">',
+    '    <h2>示例模态框</h2><button id="closeBtn">关闭</button>',
+    '  </div>',
+    '</div>',
+    '<div id="toasts" class="toasts"></div>',
+    '',
+    '<!-- CSS -->',
+    '<style>',
+    '.modal { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.45); }',
+    '.modal[hidden] { display:none; }  /* 必须：display:flex 会覆盖 hidden */',
+    '.dialog { background:#fff; border-radius:12px; padding:20px; max-width:420px; width:100%; }',
+    '.toasts { position:fixed; right:20px; bottom:20px; display:flex; flex-direction:column; gap:8px; z-index:200; }',
+    '.toast { padding:10px 14px; border-radius:8px; background:#1c2432; color:#fff; }',
+    '</style>',
+    '',
+    '<script>',
+    'var modal = document.getElementById("modal"), opener = null;',
+    'function openModal(btn) {',
+    '  opener = btn; modal.hidden = false;',
+    '  document.getElementById("closeBtn").focus();',
+    '  document.addEventListener("keydown", onEsc);',
+    '}',
+    'function closeModal() {',
+    '  modal.hidden = true;',
+    '  document.removeEventListener("keydown", onEsc);',
+    '  if (opener) opener.focus();',
+    '}',
+    'function onEsc(e) { if (e.key === "Escape") closeModal(); }',
+    'document.getElementById("openBtn").onclick = function(e){ openModal(e.currentTarget); };',
+    'document.getElementById("closeBtn").onclick = closeModal;',
+    'modal.onclick = function(e){ if (e.target === modal) closeModal(); };',
+    '',
+    'function toast(msg, ms) {',
+    '  var el = document.createElement("div");',
+    '  el.className = "toast"; el.textContent = msg;',
+    '  document.getElementById("toasts").appendChild(el);',
+    '  setTimeout(function(){ el.remove(); }, ms || 2600);',
+    '}',
+    '<\/script>'
+  ].join('\n');
+  document.getElementById('copy').addEventListener('click', function(){ TB.copy(document.getElementById('code').value, this); });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

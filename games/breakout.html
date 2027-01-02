@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打砖块</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>打砖块</h1><p>鼠标或 ← → 控制挡板，空格暂停</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <button class="btn" id="start" type="button">开始游戏</button>
+    <button class="btn ghost" id="pause" type="button">暂停</button>
+    <button class="btn ghost" id="restart" type="button">重开</button>
+    <span id="hud" style="margin-left:auto;font-weight:600;"></span>
+  </div>
+  <canvas id="cv" width="480" height="360" style="width:100%;max-width:480px;height:auto;display:block;margin:0 auto;border:1px solid var(--border);border-radius:10px;background:#111827;touch-action:none;"></canvas>
+  <div class="muted" id="msg" style="margin-top:10px;text-align:center;">点击「开始游戏」或按空格开始</div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var cv=$('cv'), ctx=cv.getContext('2d'), W=480, H=360;
+var COLS=8, ROWS=5, BW=54, BH=16, GAP=6, OX=15, OY=44;
+var COLORS=['#ef4444','#f59e0b','#10b981','#3b82f6','#a855f7'];
+var bricks=[], paddle={x:200,w:84,h:10,y:H-28}, ball={x:240,y:H-40,r:6,dx:2.8,dy:-3.2};
+var score=0, lives=3, level=1, running=false, paused=false, raf=0, keys={};
+function initBricks(){
+  bricks=[];
+  for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++)bricks.push({x:OX+c*(BW+GAP),y:OY+r*(BH+GAP),w:BW,h:BH,alive:true,color:COLORS[r%COLORS.length]});
+}
+function resetBall(){
+  ball.x=paddle.x+paddle.w/2; ball.y=paddle.y-ball.r-2;
+  var speed=3.2+level*0.45;
+  ball.dx=(Math.random()<0.5?-1:1)*speed*0.75;
+  ball.dy=-speed*0.85;
+}
+function hud(){ $('hud').textContent='得分 '+score+' · 生命 '+lives+' · 第 '+level+' 关'; }
+function draw(){
+  ctx.fillStyle='#111827'; ctx.fillRect(0,0,W,H);
+  bricks.forEach(function(b){ if(!b.alive)return; ctx.fillStyle=b.color; ctx.fillRect(b.x,b.y,b.w,b.h); ctx.fillStyle='rgba(255,255,255,.25)'; ctx.fillRect(b.x,b.y,b.w,3); });
+  ctx.fillStyle='#e5e7eb'; ctx.fillRect(paddle.x,paddle.y,paddle.w,paddle.h);
+  ctx.beginPath(); ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+  if(!running||paused){ ctx.fillStyle='rgba(0,0,0,.45)'; ctx.fillRect(0,0,W,H); ctx.fillStyle='#fff'; ctx.font='bold 22px sans-serif'; ctx.textAlign='center'; ctx.fillText(paused?'已暂停':(lives<=0?'游戏结束':'准备开始'),W/2,H/2); }
+}
+function tick(){
+  if(running&&!paused){
+    if(keys.left)paddle.x-=6; if(keys.right)paddle.x+=6;
+    paddle.x=Math.max(0,Math.min(W-paddle.w,paddle.x));
+    ball.x+=ball.dx; ball.y+=ball.dy;
+    if(ball.x<ball.r||ball.x>W-ball.r){ ball.dx=-ball.dx; ball.x=Math.max(ball.r,Math.min(W-ball.r,ball.x)); }
+    if(ball.y<ball.r){ ball.dy=-ball.dy; ball.y=ball.r; }
+    if(ball.y+ball.r>=paddle.y&&ball.y-ball.r<=paddle.y+paddle.h&&ball.x>=paddle.x&&ball.x<=paddle.x+paddle.w&&ball.dy>0){
+      var hit=(ball.x-(paddle.x+paddle.w/2))/(paddle.w/2);
+      var speed=Math.min(7,Math.hypot(ball.dx,ball.dy)*1.015);
+      ball.dx=hit*speed*0.9; ball.dy=-Math.sqrt(Math.max(1,speed*speed-ball.dx*ball.dx));
+      ball.y=paddle.y-ball.r;
+    }
+    bricks.forEach(function(b){
+      if(!b.alive)return;
+      if(ball.x+ball.r>b.x&&ball.x-ball.r<b.x+b.w&&ball.y+ball.r>b.y&&ball.y-ball.r<b.y+b.h){
+        b.alive=false; score+=10; ball.dy=-ball.dy; hud();
+      }
+    });
+    if(ball.y>H+10){ lives--; hud(); if(lives<=0){ running=false; $('msg').textContent='游戏结束，得分 '+score+'，点击重开再来一局'; } else resetBall(); }
+    if(bricks.every(function(b){return !b.alive;})){ level++; score+=100; initBricks(); resetBall(); hud(); $('msg').textContent='进入第 '+level+' 关'; }
+  }
+  draw();
+  raf=requestAnimationFrame(tick);
+}
+function start(){ if(lives<=0){score=0;lives=3;level=1;initBricks();resetBall();} running=true; paused=false; $('msg').textContent='进行中'; hud(); }
+$('start').onclick=start;
+$('pause').onclick=function(){ if(!running)return; paused=!paused; $('msg').textContent=paused?'已暂停':'进行中'; };
+$('restart').onclick=function(){ score=0;lives=3;level=1;initBricks();resetBall();running=true;paused=false;hud();$('msg').textContent='已重开'; };
+cv.addEventListener('pointermove',function(e){ var r=cv.getBoundingClientRect(); paddle.x=(e.clientX-r.left)/r.width*W-paddle.w/2; paddle.x=Math.max(0,Math.min(W-paddle.w,paddle.x)); });
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowLeft'){keys.left=true;e.preventDefault();}
+  if(e.key==='ArrowRight'){keys.right=true;e.preventDefault();}
+  if(e.key===' '){e.preventDefault(); running?($('pause').click()):start();}
+});
+document.addEventListener('keyup',function(e){ if(e.key==='ArrowLeft')keys.left=false; if(e.key==='ArrowRight')keys.right=false; });
+initBricks(); resetBall(); hud(); tick();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

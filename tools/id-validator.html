@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>身份证校验与解析</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;}
+  .kv div{padding:12px 14px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);}
+  .kv label{display:block;font-size:11px;color:var(--text-sub);}
+  .kv strong{display:block;font-size:15px;margin-top:4px;}
+  .badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>身份证校验与解析</h1><p>GB 11643-1999 校验码验证、出生日期、性别与省级行政区解析（纯本地计算）</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="id">18 位身份证号码</label><input id="id" maxlength="18" placeholder="输入 18 位号码" spellcheck="false"></div>
+  <div class="row"><button class="btn" id="run" type="button">校验并解析</button><button class="btn ghost" id="gen" type="button">生成测试号（仅供调试）</button><span id="verdict"></span></div>
+</section>
+<section class="panel" id="detail" hidden>
+  <div class="kv" id="kv"></div>
+  <p class="muted" style="margin:12px 0 0;">校验仅验证格式、日期与校验码数学正确性，不联网核验真实身份。请勿输入他人真实敏感信息。</p>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var W=[7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2], C='10X98765432';
+  var PROV={'11':'北京','12':'天津','13':'河北','14':'山西','15':'内蒙古','21':'辽宁','22':'吉林','23':'黑龙江','31':'上海','32':'江苏','33':'浙江','34':'安徽','35':'福建','36':'江西','37':'山东','41':'河南','42':'湖北','43':'湖南','44':'广东','45':'广西','46':'海南','50':'重庆','51':'四川','52':'贵州','53':'云南','54':'西藏','61':'陕西','62':'甘肃','63':'青海','64':'宁夏','65':'新疆','71':'中国台湾','81':'中国香港','82':'中国澳门','91':'国外'};
+  function check(id){
+    if(!/^\d{17}[\dXx]$/.test(id))return {ok:false,msg:'格式错误：需 17 位数字 + 1 位校验码'};
+    var y=Number(id.slice(6,10)),m=Number(id.slice(10,12)),d=Number(id.slice(12,14));
+    var dt=new Date(y,m-1,d);
+    if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d||y<1900||dt>new Date())return {ok:false,msg:'出生日期无效'};
+    var sum=0;for(var i=0;i<17;i++)sum+=Number(id[i])*W[i];
+    var expected=C[sum%11];
+    if(expected!==id[17].toUpperCase())return {ok:false,msg:'校验码错误（应为 '+expected+'）'};
+    return {
+      ok:true,msg:'校验通过',province:PROV[id.slice(0,2)]||'未知',
+      birth:y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'),
+      gender:Number(id[16])%2===1?'男':'女',
+      age:(function(){var now=new Date(),a=now.getFullYear()-y;if(now.getMonth()+1<m||(now.getMonth()+1===m&&now.getDate()<d))a--;return a;})(),
+      seq:id.slice(14,17),check:expected
+    };
+  }
+  function run(){
+    var id=$('id').value.trim().toUpperCase(), r=check(id);
+    var badge=$('verdict');
+    badge.innerHTML='<span class="badge" style="background:'+(r.ok?'var(--ok-bg)':'var(--wip-bg)')+';color:'+(r.ok?'var(--ok-text)':'var(--wip-text)')+'">'+(r.ok?'✓ 合法':'✕ 无效')+'</span> <span class="muted">'+r.msg+'</span>';
+    var det=$('detail');
+    det.hidden=!r.ok;
+    if(r.ok){
+      var pairs=[['省级行政区',r.province],['出生日期',r.birth],['年龄',r.age+' 岁'],['性别',r.gender],['顺序码',r.seq],['校验码',r.check],['完整号码',id.slice(0,6)+'********'+id.slice(14)]];
+      $('kv').innerHTML=pairs.map(function(p){return '<div><label>'+p[0]+'</label><strong>'+p[1]+'</strong></div>';}).join('');
+    }
+  }
+  $('run').addEventListener('click',run);
+  $('id').addEventListener('input',run);
+  $('gen').addEventListener('click',function(){
+    var p='110105', y=1990+Math.floor(Math.random()*25), m=1+Math.floor(Math.random()*12), d=1+Math.floor(Math.random()*28);
+    var body=p+y+String(m).padStart(2,'0')+String(d).padStart(2,'0')+String(100+Math.floor(Math.random()*899));
+    var sum=0;for(var i=0;i<17;i++)sum+=Number(body[i])*W[i];
+    $('id').value=body+C[sum%11];run();
+  });
+  run();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

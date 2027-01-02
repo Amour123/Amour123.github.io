@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>编解码转换</title>
+  <link rel="stylesheet" href="../assets/shell.css?v=7">
+  <script>(function(){var t=localStorage.getItem('site-theme');if(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <main class="tool-shell">
+    <header class="tool-header">
+      <div><h1>编解码转换</h1><p>一次输入，同时得到 Base64、URL、HTML 实体、Unicode 与 JSON 字符串结果</p></div>
+      <a class="back-link" href="../index.html">← 返回目录</a>
+    </header>
+
+    <section class="panel">
+      <div class="field">
+        <label for="input">输入文本（支持中文与 Emoji）</label>
+        <textarea id="input" placeholder="在这里输入或粘贴文本，实时计算..." spellcheck="false"></textarea>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="clear" type="button">清空</button>
+        <span class="muted" id="status">就绪</span>
+      </div>
+    </section>
+
+    <div class="grid-2" id="results"></div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var encoder = new TextEncoder();
+      var decoder = new TextDecoder();
+
+      function toBase64(s) {
+        var bytes = encoder.encode(s);
+        var bin = '';
+        for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+      function fromBase64(s) {
+        var bin = atob(s.trim());
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return decoder.decode(bytes);
+      }
+      function escapeHtml(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+      function unescapeHtml(s) {
+        return s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, '>')
+                .replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+      }
+      function toUnicode(s) {
+        return Array.from(s).map(function (ch) {
+          var cp = ch.codePointAt(0);
+          return cp <= 0xFFFF ? '\\u' + cp.toString(16).padStart(4, '0') : '\\u{' + cp.toString(16) + '}';
+        }).join('');
+      }
+      function fromUnicode(s) {
+        return s.replace(/\\u\{([0-9a-f]+)\}/gi, function (_, h) {
+          return String.fromCodePoint(parseInt(h, 16));
+        }).replace(/\\u([0-9a-f]{4})/gi, function (_, h) {
+          return String.fromCharCode(parseInt(h, 16));
+        });
+      }
+
+      var ops = [
+        { id: 'b64e', label: 'Base64 编码', fn: toBase64 },
+        { id: 'b64d', label: 'Base64 解码', fn: fromBase64 },
+        { id: 'urle', label: 'URL 编码', fn: encodeURIComponent },
+        { id: 'urld', label: 'URL 解码', fn: decodeURIComponent },
+        { id: 'htmle', label: 'HTML 实体转义', fn: escapeHtml },
+        { id: 'htmld', label: 'HTML 实体还原', fn: unescapeHtml },
+        { id: 'unie', label: 'Unicode 转义', fn: toUnicode },
+        { id: 'unid', label: 'Unicode 还原', fn: fromUnicode },
+        { id: 'jsone', label: 'JSON 字符串转义', fn: function (s) { return JSON.stringify(s).slice(1, -1); } },
+        { id: 'jsond', label: 'JSON 字符串还原', fn: function (s) { return JSON.parse('"' + s.replace(/"/g, '\\"') + '"'); } }
+      ];
+
+      var results = document.getElementById('results');
+      var status = document.getElementById('status');
+      var boxes = {};
+
+      ops.forEach(function (op) {
+        var panel = document.createElement('section');
+        panel.className = 'panel';
+        panel.style.marginBottom = '0';
+
+        var head = document.createElement('div');
+        head.className = 'row';
+        head.style.marginBottom = '8px';
+        head.style.justifyContent = 'space-between';
+
+        var label = document.createElement('strong');
+        label.textContent = op.label;
+        var copy = document.createElement('button');
+        copy.className = 'btn ghost';
+        copy.type = 'button';
+        copy.textContent = '复制';
+        copy.style.padding = '3px 9px';
+        copy.style.fontSize = '12px';
+
+        var box = document.createElement('textarea');
+        box.readOnly = true;
+        box.spellcheck = false;
+        box.style.minHeight = '84px';
+        box.style.width = '100%';
+        box.style.padding = '9px 11px';
+        box.style.background = 'var(--bg)';
+        box.style.border = '1px solid var(--border)';
+        box.style.borderRadius = '8px';
+        box.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        box.style.fontSize = '13px';
+        box.placeholder = '结果';
+
+        copy.addEventListener('click', function () {
+          if (!box.value) return;
+          navigator.clipboard.writeText(box.value).then(function () {
+            status.textContent = '已复制：' + op.label;
+          }).catch(function () {
+            box.select();
+            document.execCommand('copy');
+            status.textContent = '已复制：' + op.label;
+          });
+        });
+
+        head.appendChild(label);
+        head.appendChild(copy);
+        panel.appendChild(head);
+        panel.appendChild(box);
+        results.appendChild(panel);
+        boxes[op.id] = box;
+      });
+
+      var input = document.getElementById('input');
+      input.addEventListener('input', function () {
+        var s = input.value;
+        var ok = 0;
+        ops.forEach(function (op) {
+          try {
+            boxes[op.id].value = s ? op.fn(s) : '';
+            ok++;
+          } catch (e) {
+            boxes[op.id].value = '无法转换：' + e.message;
+          }
+        });
+        status.textContent = s ? ('已计算 ' + ok + ' / ' + ops.length + ' 项') : '就绪';
+      });
+
+      document.getElementById('clear').addEventListener('click', function () {
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+      });
+    })();
+  </script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

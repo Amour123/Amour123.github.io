@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数字华容道</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .board{display:grid;gap:6px;width:min(360px,86vw);margin:16px auto;padding:8px;border-radius:14px;background:var(--surface-alt);border:1px solid var(--border);}
+  .tile{aspect-ratio:1;border:none;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:22px;font-weight:700;color:var(--accent);cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.05);transition:transform .12s,background .12s;}
+  .tile:hover:not(.empty):not(:disabled){background:color-mix(in srgb,var(--accent) 10%,var(--surface));transform:translateY(-1px);}
+  .tile.empty{background:transparent;border-color:transparent;box-shadow:none;cursor:default;}
+  .tile:disabled{cursor:default;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>数字华容道</h1><p>3×3 / 4×4 / 5×5 滑块拼图，按自然序列复原，记录步数与用时</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="justify-content:center;">
+    <select id="size" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="3">3×3 入门</option><option value="4" selected>4×4 经典</option><option value="5">5×5 挑战</option></select>
+    <button class="btn" id="shuffle" type="button">打乱重开</button>
+    <span class="muted" id="info"></span>
+  </div>
+  <div class="board" id="board"></div>
+  <div style="text-align:center;"><strong id="status"></strong><div class="muted" style="margin-top:4px;">点击空格相邻的数字块移动，也可用方向键</div></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var n=4, tiles=[], moves=0, start=0, won=false, timer=null;
+  function inversions(a){
+    var c=0;
+    for(var i=0;i<a.length;i++)for(var j=i+1;j<a.length;j++)if(a[i]&&a[j]&&a[i]>a[j])c++;
+    return c;
+  }
+  function solvable(a){
+    var inv=inversions(a);
+    return n%2===1?inv%2===0:(inv+(Math.floor(a.indexOf(0)/n))+1)%2===1;
+  }
+  function shuffle(){
+    do{
+      tiles=Array.from({length:n*n},function(_,i){return (i+1)%(n*n);});
+      for(var i=tiles.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=tiles[i];tiles[i]=tiles[j];tiles[j]=t;}
+    }while(!solvable(tiles)||isDone());
+    moves=0;won=false;start=Date.now();clearInterval(timer);
+    $('status').textContent='把数字按 1 到 '+(n*n-1)+' 顺序排列';
+    timer=setInterval(function(){if(!won)$('info').textContent='步数 '+moves+' · 用时 '+Math.floor((Date.now()-start)/1000)+'s';},500);
+    draw();
+  }
+  function isDone(){return tiles.every(function(v,i){return v===(i+1)%(n*n);});}
+  function canMove(i){
+    var z=tiles.indexOf(0),x=i%n,y=Math.floor(i/n),zx=z%n,zy=Math.floor(z/n);
+    return Math.abs(x-zx)+Math.abs(y-zy)===1;
+  }
+  function move(i){
+    if(won||!canMove(i))return;
+    var z=tiles.indexOf(0);tiles[z]=tiles[i];tiles[i]=0;moves++;
+    draw();
+    if(isDone()){won=true;clearInterval(timer);$('status').textContent='🎉 复原成功！'+moves+' 步，'+Math.floor((Date.now()-start)/1000)+' 秒';}
+  }
+  function draw(){
+    var b=$('board');b.style.gridTemplateColumns='repeat('+n+',1fr)';b.innerHTML='';
+    tiles.forEach(function(v,i){
+      var c=document.createElement('button');c.type='button';
+      c.className='tile'+(v===0?' empty':'');
+      c.textContent=v||'';c.disabled=v===0||!canMove(i);
+      (function(idx){c.addEventListener('click',function(){move(idx);});})(i);
+      b.appendChild(c);
+    });
+    $('info').textContent='步数 '+moves+' · 用时 '+Math.floor((Date.now()-start)/1000)+'s';
+  }
+  document.addEventListener('keydown',function(e){
+    if(!/^(Arrow)/.test(e.key))return;
+    e.preventDefault();
+    var z=tiles.indexOf(0),x=z%n,y=Math.floor(z/n),tx=x,ty=y;
+    if(e.key==='ArrowLeft')tx++;else if(e.key==='ArrowRight')tx--;else if(e.key==='ArrowUp')ty++;else if(e.key==='ArrowDown')ty--;
+    if(tx>=0&&tx<n&&ty>=0&&ty<n)move(ty*n+tx);
+  });
+  $('size').addEventListener('change',function(){n=Number(this.value);shuffle();});
+  $('shuffle').addEventListener('click',shuffle);
+  shuffle();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日志过滤与分析</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .logline{display:flex;gap:10px;padding:4px 10px;border-bottom:1px solid var(--border);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;align-items:flex-start;}
+  .ln{color:var(--text-sub);min-width:44px;text-align:right;flex:none;opacity:.7;}
+  .txt{flex:1;white-space:pre-wrap;word-break:break-all;}
+  .hit{background:var(--accent-soft);color:var(--accent);border-radius:3px;}
+  .lv-error{color:var(--wip-text);font-weight:700;}
+  .lv-warn{color:#d99a1e;font-weight:700;}
+  .lv-info{color:var(--accent);font-weight:700;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>日志过滤与分析</h1><p>按级别、关键词或正则筛选，统计命中并导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;align-items:flex-end;">
+    <div class="field" style="flex:1 1 200px;"><label>关键词</label><input id="kw" placeholder="支持普通文本" autocomplete="off"></div>
+    <div class="field" style="flex:1 1 200px;"><label>正则表达式</label><input id="re" placeholder="如 \btimeout\b|503" autocomplete="off"></div>
+    <div class="field" style="flex:0 0 150px;"><label>级别</label><select id="level"><option value="ALL">全部</option><option value="ERROR">ERROR</option><option value="WARN">WARN</option><option value="INFO">INFO</option><option value="DEBUG">DEBUG</option></select></div>
+    <button class="btn ghost" id="export" type="button">导出结果</button>
+  </div>
+  <div id="stats" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"></div>
+</section>
+<section class="panel">
+  <div class="field"><label for="input">日志内容</label><textarea id="input" spellcheck="false" style="min-height:180px;" placeholder="粘贴日志，每行一条"></textarea></div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">筛选结果</strong><span id="status" class="muted"></span></div>
+  <div id="out" style="max-height:420px;overflow:auto;border:1px solid var(--border);border-radius:8px;"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var shown=[];
+function esc(s){ return s.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function highlight(line,kw,re){
+  var ranges=[];
+  if(re){
+    re.lastIndex=0; var m;
+    while((m=re.exec(line))!==null){
+      if(m[0].length)ranges.push([m.index,m.index+m[0].length]);
+      if(re.lastIndex===m.index)re.lastIndex++;
+      if(ranges.length>2000)break;
+    }
+  }
+  if(kw){
+    var low=line.toLowerCase(), k=kw.toLowerCase(), pos=0;
+    while((pos=low.indexOf(k,pos))!==-1){ ranges.push([pos,pos+k.length]); pos+=Math.max(1,k.length); if(ranges.length>2000)break; }
+  }
+  if(!ranges.length)return esc(line);
+  ranges.sort(function(a,b){return a[0]-b[0];});
+  var merged=[];
+  ranges.forEach(function(r){ var last=merged[merged.length-1]; if(last&&r[0]<=last[1])last[1]=Math.max(last[1],r[1]); else merged.push([r[0],r[1]]); });
+  var out='',cur=0;
+  merged.forEach(function(r){ out+=esc(line.slice(cur,r[0]))+'<span class="hit">'+esc(line.slice(r[0],r[1]))+'</span>'; cur=r[1]; });
+  return out+esc(line.slice(cur));
+}
+function run(){
+  var lines=$('input').value.replace(/\r/g,'').split('\n');
+  var kw=$('kw').value.trim(), reSrc=$('re').value.trim(), level=$('level').value;
+  var re=null, reErr='';
+  if(reSrc){ try{ re=new RegExp(reSrc,'gi'); }catch(e){ reErr=e.message; } }
+  var counts={ERROR:0,WARN:0,INFO:0,DEBUG:0};
+  shown=[];
+  lines.forEach(function(line,i){
+    var up=line.toUpperCase();
+    ['ERROR','WARN','INFO','DEBUG'].forEach(function(l){ if(up.includes(l))counts[l]++; });
+    if(level!=='ALL'&&!up.includes(level))return;
+    if(kw&&!line.toLowerCase().includes(kw.toLowerCase()))return;
+    if(re){ re.lastIndex=0; if(!re.test(line))return; }
+    shown.push({n:i+1,line:line});
+  });
+  TB.stats($('stats'),['总行数 '+lines.length,'ERROR '+counts.ERROR,'WARN '+counts.WARN,'INFO '+counts.INFO,'DEBUG '+counts.DEBUG]);
+  var box=$('out'); box.innerHTML='';
+  if(reErr){ TB.status('status','正则错误：'+reErr,true); box.appendChild(TB.el('div','logline','正则表达式无效')); return; }
+  TB.status('status','命中 '+shown.length+' 行');
+  shown.slice(0,1000).forEach(function(item){
+    var d=TB.el('div','logline');
+    d.appendChild(TB.el('span','ln',item.n));
+    var t=TB.el('span','txt');
+    t.innerHTML=highlight(item.line,kw,re);
+    d.appendChild(t);
+    box.appendChild(d);
+  });
+  if(shown.length>1000)box.appendChild(TB.el('div','logline','仅显示前 1000 行，导出包含全部'));
+  if(!shown.length)box.appendChild(TB.el('div','logline','无匹配行'));
+}
+$('export').onclick=function(){ TB.download('filtered-log.txt',new Blob([shown.map(function(x){return x.line;}).join('\n')],{type:'text/plain;charset=utf-8'})); };
+['input','kw','re','level'].forEach(function(id){ $(id).addEventListener('input',run); $(id).addEventListener('change',run); });
+$('input').value='2027-01-02 10:00:01 INFO  [rag] 服务启动成功\n2027-01-02 10:00:12 INFO  [embed] 向量化 128 条文档\n2027-01-02 10:01:03 WARN  [retrieve] 召回耗时 820ms 超过阈值\n2027-01-02 10:01:45 ERROR [llm] upstream 503 timeout after 30000ms\n2027-01-02 10:02:10 DEBUG [cache] hit rate 0.84\n2027-01-02 10:03:22 ERROR [db] connection reset by peer\n2027-01-02 10:04:05 INFO  [rag] 请求完成 latency=142ms';
+run();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

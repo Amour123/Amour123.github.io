@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVG 实时预览</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .stage{min-height:240px;display:grid;place-items:center;padding:20px;border-radius:12px;border:1px solid var(--border);background-image:linear-gradient(45deg,var(--surface-alt) 25%,transparent 25%),linear-gradient(-45deg,var(--surface-alt) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,var(--surface-alt) 75%),linear-gradient(-45deg,transparent 75%,var(--surface-alt) 75%);background-size:18px 18px;background-position:0 0,0 9px,9px -9px,-9px 0;}
+  .stage svg{max-width:100%;max-height:260px;}
+  .tpls{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>SVG 实时预览</h1><p>粘贴或编写 SVG 代码即时渲染，尺寸调节与 SVG / PNG 导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="tpls" id="tpls"></div>
+  <div class="field"><label for="code">SVG 源码</label><textarea id="code" style="min-height:180px" spellcheck="false"></textarea></div>
+  <div class="row">
+    <label class="muted">导出宽度 <input id="w" type="number" value="512" min="32" max="4096" style="width:90px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"></label>
+    <button class="btn" id="downloadSvg" type="button">下载 SVG</button>
+    <button class="btn ghost" id="downloadPng" type="button">导出 PNG</button>
+    <button class="btn ghost" id="copy" type="button">复制源码</button>
+    <span class="muted" id="status"></span>
+  </div>
+</section>
+<section class="panel">
+  <strong>预览</strong>
+  <div class="stage" id="stage" style="margin-top:10px;"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var TPLS=[
+    ['AHX 徽标','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b9bff"/><stop offset="1" stop-color="#6f5cf6"/></linearGradient></defs><rect width="120" height="120" rx="30" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 86 30 34l12 52M23 70h14"/><path d="M52 34v52M68 34v52M52 60h16"/><path d="M80 34l22 52M102 34 80 86"/></g></svg>'],
+    ['渐变圆环','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200"><defs><linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14a08a"/><stop offset="1" stop-color="#2f6feb"/></linearGradient></defs><circle cx="100" cy="100" r="76" fill="none" stroke="url(#r)" stroke-width="18" stroke-dasharray="360 120" stroke-linecap="round"/><circle cx="100" cy="100" r="42" fill="#6f5cf6" opacity=".18"/></svg>'],
+    ['折线图','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140" width="240" height="140"><rect width="240" height="140" rx="14" fill="#f1f3f6"/><polyline points="20,110 65,72 110,88 155,38 200,54 220,24" fill="none" stroke="#2f6feb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g fill="#2f6feb"><circle cx="20" cy="110" r="4"/><circle cx="65" cy="72" r="4"/><circle cx="110" cy="88" r="4"/><circle cx="155" cy="38" r="4"/><circle cx="200" cy="54" r="4"/><circle cx="220" cy="24" r="4"/></g></svg>']
+  ];
+  TPLS.forEach(function(t){
+    var b=TB.btn(t[0],true);b.className='chip';b.type='button';
+    b.style.cssText='padding:6px 11px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;font-size:12px;';
+    b.addEventListener('click',function(){$('code').value=t[1];render();});
+    $('tpls').appendChild(b);
+  });
+  function render(){
+    var src=$('code').value.trim();
+    var doc=new DOMParser().parseFromString(src,'image/svg+xml');
+    var err=doc.querySelector('parsererror');
+    if(err||doc.documentElement.tagName.toLowerCase()!=='svg'){
+      $('stage').textContent='SVG 解析失败：'+(err?err.textContent.slice(0,120):'根元素不是 svg');
+      $('stage').style.color='var(--wip-text)';
+      TB.status('status','语法错误',true);return null;
+    }
+    $('stage').style.color='';
+    $('stage').innerHTML='';
+    var svg=document.importNode(doc.documentElement,true);
+    $('stage').appendChild(svg);
+    TB.status('status','渲染成功 · 尺寸 '+(svg.getAttribute('viewBox')||svg.getAttribute('width')+'×'+svg.getAttribute('height')||'自适应'));
+    return svg;
+  }
+  $('code').addEventListener('input',render);
+  $('downloadSvg').addEventListener('click',function(){
+    if(!render())return;
+    TB.download('graphic.svg',new Blob([$('code').value],{type:'image/svg+xml;charset=utf-8'}));
+  });
+  $('downloadPng').addEventListener('click',function(){
+    var svg=render();if(!svg)return;
+    var w=Number($('w').value)||512;
+    var vb=(svg.getAttribute('viewBox')||'0 0 100 100').split(/\s+/).map(Number);
+    var h=Math.round(w*(vb[3]/vb[2]||1));
+    var clone=svg.cloneNode(true);clone.setAttribute('width',w);clone.setAttribute('height',h);
+    var url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    var img=new Image();
+    img.onload=function(){
+      var c=document.createElement('canvas');c.width=w;c.height=h;
+      c.getContext('2d').drawImage(img,0,0,w,h);
+      c.toBlob(function(b){if(b)TB.download('graphic.png',b);},'image/png');
+    };
+    img.onerror=function(){TB.status('status','PNG 导出失败，请检查 SVG 是否引用外部资源',true);};
+    img.src=url;
+  });
+  $('copy').addEventListener('click',function(){TB.copy($('code').value,this);});
+  $('code').value=TPLS[0][1];render();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

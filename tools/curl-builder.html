@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cURL 命令生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>cURL 命令生成器</h1><p>可视化配置请求方法、请求头、Body 与认证，生成可复制命令并支持解析回表单</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="align-items:flex-end;">
+    <div class="field" style="flex:0 0 120px;"><label>方法</label><select id="method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select></div>
+    <div class="field" style="flex:1;"><label>URL</label><input id="url" placeholder="https://api.example.com/v1/items" value="https://api.example.com/v1/items"></div>
+  </div>
+  <div class="field"><label>请求头（每行 Name: Value）</label><textarea id="headers" style="min-height:78px" spellcheck="false">Content-Type: application/json
+Accept: application/json</textarea></div>
+  <div class="field"><label>请求体</label><textarea id="body" style="min-height:100px" spellcheck="false">{"name": "AHX", "active": true}</textarea></div>
+  <div class="row">
+    <label class="muted">认证 <select id="auth" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="none">无</option><option value="basic">Basic</option><option value="bearer">Bearer Token</option></select></label>
+    <input id="cred" placeholder="用户名:密码 或 Token" style="flex:1;min-width:160px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
+    <label class="muted"><input id="insecure" type="checkbox"> -k 忽略证书</label>
+    <label class="muted"><input id="verbose" type="checkbox"> -v 详细输出</label>
+    <label class="muted"><input id="compact" type="checkbox"> 单行输出</label>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px;"><strong>生成的命令</strong><div class="row"><button class="btn" id="copy" type="button">复制</button><button class="btn ghost" id="parse" type="button">从命令解析回表单</button></div></div>
+  <textarea id="out" readonly style="min-height:130px"></textarea>
+  <span class="muted" id="status"></span>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function sh(s){return "'"+String(s).replace(/'/g,"'\\''")+"'";}
+  function build(){
+    var parts=['curl -X '+$('method').value];
+    if($('insecure').checked)parts.push('-k');
+    if($('verbose').checked)parts.push('-v');
+    var headers=$('headers').value.split('\n').map(function(x){return x.trim();}).filter(Boolean);
+    headers.forEach(function(h){parts.push('-H '+sh(h));});
+    var auth=$('auth').value, cred=$('cred').value.trim();
+    if(auth==='basic'&&cred)parts.push('-u '+sh(cred));
+    if(auth==='bearer'&&cred)parts.push('-H '+sh('Authorization: Bearer '+cred));
+    var body=$('body').value.trim();
+    if(body&&$('method').value!=='GET'&&$('method').value!=='HEAD')parts.push('--data-raw '+sh(body));
+    parts.push(sh($('url').value.trim()));
+    var join=$('compact').checked?' ':' \\\n  ';
+    $('out').value=parts[0]+join+parts.slice(1).join(join);
+    TB.status('status','命令已生成 · '+parts.length+' 个参数');
+  }
+  function tokenize(s){
+    var out=[],cur='',q=null,escaped=false;
+    for(var i=0;i<s.length;i++){
+      var c=s[i];
+      if(escaped){cur+=c;escaped=false;continue;}
+      if(c==='\\'&&q!=="'"){escaped=true;continue;}
+      if(q){if(c===q){q=null;}else cur+=c;continue;}
+      if(c==="'"||c==='"'){q=c;continue;}
+      if(c===' '||c==='\n'){if(cur){out.push(cur);cur='';}continue;}
+      cur+=c;
+    }
+    if(cur)out.push(cur);
+    return out;
+  }
+  $('parse').addEventListener('click',function(){
+    var src=$('out').value.trim().replace(/\\\s*\n/g,' ');
+    var t=tokenize(src);
+    if(t[0]!=='curl'){TB.status('status','不是有效的 curl 命令',true);return;}
+    var headers=[],body='',url='',method='GET',auth='none',cred='',insecure=false,verbose=false;
+    for(var i=1;i<t.length;i++){
+      var a=t[i];
+      if(a==='-X')method=(t[++i]||'GET').toUpperCase();
+      else if(a==='-H'||a==='--header')headers.push(t[++i]||'');
+      else if(a==='-d'||a==='--data'||a==='--data-raw')body=t[++i]||'';
+      else if(a==='-u'||a==='--user'){auth='basic';cred=t[++i]||'';}
+      else if(a==='-k'||a==='--insecure')insecure=true;
+      else if(a==='-v'||a==='--verbose')verbose=true;
+      else if(a.startsWith('https://')||a.startsWith('http://')||a.startsWith('/'))url=a;
+      else if(a.startsWith('-')){}
+      else if(!url)url=a;
+    }
+    headers=headers.filter(function(h){if(/^Authorization:\s*Bearer\s+/i.test(h)){auth='bearer';cred=h.replace(/^Authorization:\s*Bearer\s+/i,'');return false;}return true;});
+    $('method').value=method;$('url').value=url;$('headers').value=headers.join('\n');$('body').value=body;
+    $('auth').value=auth;$('cred').value=cred;$('insecure').checked=insecure;$('verbose').checked=verbose;
+    TB.status('status','解析完成');
+  });
+  ['method','url','headers','body','auth','cred','insecure','verbose','compact'].forEach(function(k){$(k).addEventListener('input',build);$(k).addEventListener('change',build);});
+  $('copy').addEventListener('click',function(){TB.copy($('out').value,this);});
+  build();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

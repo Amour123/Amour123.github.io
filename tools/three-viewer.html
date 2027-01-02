@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 几何展示台</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#stage{width:100%;height:440px;border-radius:10px;overflow:hidden;border:1px solid var(--border);cursor:grab;touch-action:none;}
+#stage:active{cursor:grabbing;}
+#stage canvas{display:block;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>3D 几何展示台</h1><p>Three.js 几何体、材质与光照参数实时预览，鼠标拖拽旋转、滚轮缩放</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <select id="shape" style="width:auto;">
+      <option value="box">立方体</option><option value="sphere">球体</option><option value="knot">环面结</option>
+      <option value="torus">圆环</option><option value="cone">圆锥</option><option value="cylinder">圆柱</option>
+      <option value="ico">二十面体</option><option value="dodeca">十二面体</option>
+    </select>
+    <label class="muted" for="color">颜色</label><input id="color" type="color" value="#4f8cff">
+    <label class="muted"><input type="checkbox" id="wire"> 线框</label>
+    <label class="muted"><input type="checkbox" id="auto" checked> 自动旋转</label>
+    <label class="muted" for="speed">转速</label><input id="speed" type="range" min="0" max="3" step="0.1" value="0.8" style="width:90px;">
+    <button class="btn ghost" id="shot" type="button">保存截图</button>
+    <span class="muted" id="status">拖拽旋转 · 滚轮缩放</span>
+  </div>
+  <div id="stage"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+TB.require([
+  { name:'Three.js', js:[
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+    'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+  ], check:function(){ return !!window.THREE; } }
+]).then(function(ok){
+  if(!ok) return;
+  var T = window.THREE, stage = $('stage');
+  var scene = new T.Scene();
+  var camera = new T.PerspectiveCamera(45, stage.clientWidth / stage.clientHeight, 0.1, 100);
+  camera.position.set(0, 0, 5.2);
+  var renderer = new T.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  stage.appendChild(renderer.domElement);
+
+  scene.add(new T.AmbientLight(0xffffff, 0.55));
+  var key = new T.DirectionalLight(0xffffff, 0.95); key.position.set(4, 5, 6); scene.add(key);
+  var rim = new T.PointLight(0x8ff0e6, 0.8); rim.position.set(-4, -2, 3); scene.add(rim);
+  var grid = new T.GridHelper(10, 20, 0x2f6feb, 0x64748b);
+  grid.position.y = -1.8; grid.material.opacity = 0.28; grid.material.transparent = true;
+  scene.add(grid);
+
+  var group = new T.Group(); scene.add(group);
+  var mesh = null;
+  function geom(kind){
+    switch(kind){
+      case 'sphere': return new T.SphereGeometry(1.25, 40, 28);
+      case 'knot': return new T.TorusKnotGeometry(0.9, 0.3, 140, 20);
+      case 'torus': return new T.TorusGeometry(1.05, 0.36, 24, 64);
+      case 'cone': return new T.ConeGeometry(1.2, 2.3, 40);
+      case 'cylinder': return new T.CylinderGeometry(0.95, 0.95, 2.2, 40);
+      case 'ico': return new T.IcosahedronGeometry(1.35, 0);
+      case 'dodeca': return new T.DodecahedronGeometry(1.35, 0);
+      default: return new T.BoxGeometry(1.8, 1.8, 1.8, 2, 2, 2);
+    }
+  }
+  function rebuild(){
+    if(mesh){ group.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
+    var mat = new T.MeshStandardMaterial({
+      color: $('color').value, metalness:0.25, roughness:0.35,
+      wireframe: $('wire').checked, flatShading: ['ico','dodeca'].indexOf($('shape').value)>=0
+    });
+    mesh = new T.Mesh(geom($('shape').value), mat);
+    group.add(mesh);
+    TB.status('status', '已更新几何体');
+  }
+  function bg(){ return document.documentElement.getAttribute('data-theme') === 'dark' ? 0x111722 : 0xf3f6fc; }
+  scene.background = new T.Color(bg());
+  new MutationObserver(function(){ scene.background = new T.Color(bg()); })
+    .observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+
+  var dragging = false, px = 0, py = 0;
+  stage.addEventListener('pointerdown', function(e){ dragging = true; px = e.clientX; py = e.clientY; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointerup', function(){ dragging = false; });
+  stage.addEventListener('pointermove', function(e){
+    if(!dragging) return;
+    group.rotation.y += (e.clientX - px) * 0.008;
+    group.rotation.x += (e.clientY - py) * 0.008;
+    px = e.clientX; py = e.clientY;
+  });
+  stage.addEventListener('wheel', function(e){
+    e.preventDefault();
+    camera.position.z = Math.max(2.5, Math.min(12, camera.position.z + e.deltaY * 0.004));
+  }, { passive:false });
+  window.addEventListener('resize', function(){
+    var w = stage.clientWidth, h = stage.clientHeight;
+    camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+  });
+  ['shape','color','wire'].forEach(function(id){ $(id).addEventListener('input', rebuild); });
+  $('shot').onclick = function(){
+    renderer.render(scene, camera);
+    var a = document.createElement('a'); a.href = renderer.domElement.toDataURL('image/png'); a.download='three-view.png'; a.click();
+  };
+  function loop(){
+    requestAnimationFrame(loop);
+    if($('auto').checked) group.rotation.y += +$('speed').value * 0.012;
+    renderer.render(scene, camera);
+  }
+  rebuild(); loop();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图标速查与复制</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;max-height:58vh;overflow:auto;margin-top:12px;}
+.ic{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border:1px solid var(--border);border-radius:9px;background:var(--surface-alt);cursor:pointer;transition:border-color .15s,transform .15s;}
+.ic:hover{border-color:var(--accent);transform:translateY(-2px);}
+.ic i{line-height:1;}
+.ic span{font-size:10px;color:var(--text-sub);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>图标速查与复制</h1><p>Remix Icon 固定版本图标库，搜索、调色、调尺寸，点击复制 HTML 标签</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
+    <input id="q" placeholder="搜索图标名，如 calendar / search / file" style="flex:1 1 240px;width:auto;">
+    <label class="muted" for="size">尺寸</label><select id="size" style="width:auto;"><option value="20">20px</option><option value="24" selected>24px</option><option value="32">32px</option><option value="48">48px</option></select>
+    <label class="muted" for="color">颜色</label><input id="color" type="color" value="#2f6feb">
+    <label class="muted"><input type="checkbox" id="fill"> 实心版本</label>
+    <span class="muted" id="status">点击图标复制</span>
+  </div>
+  <div class="row" style="flex-wrap:wrap;">
+    <button class="btn ghost" id="copycss" type="button">复制引入代码</button>
+    <span class="muted" id="total"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var ICONS = 'ri-account-box-2-line ri-account-box-line ri-account-circle-2-line ri-account-circle-line ri-account-pin-box-line ri-account-pin-circle-line ri-add-box-line ri-add-circle-line ri-add-large-line ri-add-line ri-admin-line ri-alert-line ri-apps-2-add-line ri-apps-2-ai-line ri-apps-2-line ri-apps-line ri-arrow-down-box-line ri-arrow-down-circle-line ri-arrow-down-double-line ri-arrow-down-line ri-arrow-down-long-line ri-arrow-down-s-line ri-arrow-down-wide-line ri-arrow-drop-down-line ri-arrow-drop-left-line ri-arrow-drop-right-line ri-arrow-drop-up-line ri-arrow-go-back-line ri-arrow-go-forward-line ri-arrow-left-box-line ri-arrow-left-circle-line ri-arrow-left-double-line ri-arrow-left-down-box-line ri-arrow-left-down-line ri-arrow-left-down-long-line ri-arrow-left-line ri-arrow-left-long-line ri-arrow-left-right-line ri-arrow-left-s-line ri-arrow-left-up-box-line ri-arrow-left-up-line ri-arrow-left-up-long-line ri-arrow-left-wide-line ri-arrow-right-box-line ri-arrow-right-circle-line ri-arrow-right-double-line ri-arrow-right-down-box-line ri-arrow-right-down-line ri-arrow-right-down-long-line ri-arrow-right-line ri-arrow-right-long-line ri-arrow-right-s-line ri-arrow-right-up-box-line ri-arrow-right-up-line ri-arrow-right-up-long-line ri-arrow-right-wide-line ri-arrow-turn-back-line ri-arrow-turn-forward-line ri-arrow-up-box-line ri-arrow-up-circle-line ri-arrow-up-double-line ri-arrow-up-down-line ri-arrow-up-line ri-arrow-up-long-line ri-arrow-up-s-line ri-arrow-up-wide-line ri-award-line ri-bar-chart-2-line ri-bar-chart-box-ai-line ri-bar-chart-box-line ri-bar-chart-grouped-line ri-bar-chart-horizontal-line ri-bar-chart-line ri-bell-line ri-book-2-line ri-book-3-line ri-book-line ri-book-marked-line ri-book-open-line ri-book-read-line ri-book-shelf-line ri-booklet-line ri-bookmark-2-line ri-bookmark-3-line ri-bookmark-line ri-bug-2-line ri-bug-line ri-bus-2-line ri-bus-line ri-bus-wifi-line ri-calendar-2-line ri-calendar-check-line ri-calendar-close-line ri-calendar-event-line ri-calendar-line ri-calendar-schedule-line ri-calendar-todo-line ri-car-line ri-car-washing-line ri-caravan-line ri-chat-1-line ri-chat-2-line ri-chat-3-line ri-chat-4-line ri-chat-ai-line ri-chat-check-line ri-chat-delete-line ri-chat-download-line ri-chat-follow-up-line ri-chat-forward-line ri-chat-heart-line ri-chat-history-line ri-chat-new-line ri-chat-off-line ri-chat-poll-line ri-chat-private-line ri-chat-quote-line ri-chat-search-line ri-chat-settings-line ri-chat-smile-2-line ri-chat-smile-3-line ri-chat-smile-ai-line ri-chat-smile-line ri-chat-thread-line ri-chat-unread-line ri-chat-upload-line ri-chat-voice-ai-line ri-chat-voice-line ri-check-double-line ri-check-line ri-checkbox-blank-circle-line ri-checkbox-blank-line ri-checkbox-circle-line ri-checkbox-indeterminate-line ri-checkbox-line ri-checkbox-multiple-blank-line ri-checkbox-multiple-line ri-clockwise-2-line ri-clockwise-line ri-close-circle-line ri-close-large-line ri-close-line ri-closed-captioning-ai-line ri-closed-captioning-line ri-cloud-line ri-cloud-off-line ri-cloud-windy-line ri-cloudy-2-line ri-cloudy-line ri-code-ai-line ri-code-box-line ri-code-line ri-code-s-line ri-code-s-slash-line ri-codepen-line ri-compass-2-line ri-compass-3-line ri-compass-4-line ri-compass-discover-line ri-compass-line ri-compasses-2-line ri-compasses-line ri-copyleft-line ri-copyright-line ri-cpu-line ri-cursor-line ri-dashboard-2-line ri-dashboard-3-line ri-dashboard-horizontal-line ri-dashboard-line ri-database-2-line ri-database-line ri-delete-back-2-line ri-delete-back-line ri-delete-bin-2-line ri-delete-bin-3-line ri-delete-bin-4-line ri-delete-bin-5-line ri-delete-bin-6-line ri-delete-bin-7-line ri-delete-bin-line ri-download-2-line ri-download-cloud-2-line ri-download-cloud-line ri-download-line ri-drag-drop-line ri-drag-move-2-line ri-drag-move-line ri-edit-2-line ri-edit-box-line ri-edit-circle-line ri-edit-line ri-external-link-line ri-eye-2-line ri-eye-close-line ri-eye-line ri-eye-off-line ri-file-2-line ri-file-3-line ri-file-4-line ri-file-add-line ri-file-chart-2-line ri-file-chart-line ri-file-check-line ri-file-close-line ri-file-cloud-line ri-file-code-line ri-file-copy-2-line ri-file-copy-line ri-file-damage-line ri-file-download-line ri-file-edit-line ri-file-excel-2-line ri-file-excel-line ri-file-forbid-line ri-file-gif-line ri-file-history-line ri-file-hwp-line ri-file-image-line ri-file-info-line ri-file-line ri-file-list-2-line ri-file-list-3-line ri-file-list-line ri-file-lock-line ri-file-marked-line ri-file-music-line ri-file-paper-2-line ri-file-paper-line ri-file-pdf-2-line ri-file-pdf-line ri-file-ppt-2-line ri-file-ppt-line ri-file-reduce-line ri-file-search-line ri-file-settings-line ri-file-shield-2-line ri-file-shield-line ri-file-shred-line ri-file-text-line ri-file-transfer-line ri-file-unknow-line ri-file-upload-line ri-file-user-line ri-file-video-line ri-file-warning-line ri-file-word-2-line ri-file-word-line ri-file-zip-line ri-filter-2-line ri-filter-3-line ri-filter-line ri-filter-off-line ri-fire-line ri-firebase-line ri-firefox-browser-line ri-firefox-line ri-flashlight-line ri-folder-2-line ri-folder-3-line ri-folder-4-line ri-folder-5-line ri-folder-6-line ri-folder-add-line ri-folder-chart-2-line ri-folder-chart-line ri-folder-check-line ri-folder-close-line ri-folder-cloud-line ri-folder-download-line ri-folder-forbid-line ri-folder-history-line ri-folder-image-line ri-folder-info-line ri-folder-keyhole-line ri-folder-line ri-folder-lock-line ri-folder-music-line ri-folder-open-line ri-folder-received-line ri-folder-reduce-line ri-folder-settings-line ri-folder-shared-line ri-folder-shield-2-line ri-folder-shield-line ri-folder-transfer-line ri-folder-unknow-line ri-folder-upload-line ri-folder-user-line ri-folder-video-line ri-folder-warning-line ri-folder-zip-line ri-folders-line ri-fullscreen-exit-line ri-fullscreen-line ri-gift-2-line ri-gift-line ri-global-line ri-graduation-cap-line ri-grid-line ri-hand-coin-line ri-hand-heart-line ri-hand-sanitizer-line ri-handbag-line ri-heart-2-line ri-heart-3-line ri-heart-add-2-line ri-heart-add-line ri-heart-line ri-heart-pulse-line ri-hearts-line ri-home-2-line ri-home-3-line ri-home-4-line ri-home-5-line ri-home-6-line ri-home-7-line ri-home-8-line ri-home-9-line ri-home-gear-line ri-home-heart-line ri-home-line ri-home-office-line ri-home-smile-2-line ri-home-smile-line ri-home-wifi-line ri-image-2-line ri-image-add-line ri-image-ai-line ri-image-circle-ai-line ri-image-circle-line ri-image-edit-line ri-image-line ri-info-card-line ri-information-2-line ri-information-line ri-information-off-line ri-key-2-line ri-key-line ri-keyboard-box-line ri-keyboard-line ri-keynote-line ri-layout-2-line ri-layout-3-line ri-layout-4-line ri-layout-5-line ri-layout-6-line ri-layout-bottom-2-line ri-layout-bottom-line ri-layout-column-line ri-layout-grid-2-line ri-layout-grid-line ri-layout-horizontal-line ri-layout-left-2-line ri-layout-left-line ri-layout-line ri-layout-masonry-line ri-layout-right-2-line ri-layout-right-line ri-layout-row-line ri-layout-top-2-line ri-layout-top-line ri-layout-vertical-line ri-leaf-line ri-lightbulb-flash-line ri-lightbulb-line ri-line-chart-line ri-linkedin-box-line ri-linkedin-line ri-links-line ri-list-settings-line ri-loader-2-line ri-loader-3-line ri-loader-4-line ri-loader-5-line ri-loader-line ri-lock-2-line ri-lock-line ri-lock-password-line ri-lock-star-line ri-lock-unlock-line ri-login-box-line ri-login-circle-line ri-logout-box-line ri-logout-box-r-line ri-logout-circle-line ri-logout-circle-r-line ri-magic-line ri-mail-add-line ri-mail-ai-line ri-mail-check-line ri-mail-close-line ri-mail-download-line ri-mail-forbid-line ri-mail-line ri-mail-lock-line ri-mail-open-line ri-mail-send-line ri-mail-settings-line ri-mail-star-line ri-mail-unread-line ri-mail-volume-line ri-map-2-line ri-map-line ri-map-pin-2-line ri-map-pin-3-line ri-map-pin-4-line ri-map-pin-5-line ri-map-pin-add-line ri-map-pin-line ri-map-pin-range-line ri-map-pin-time-line ri-map-pin-user-line ri-medal-2-line ri-medal-line ri-menu-2-line ri-menu-3-line ri-menu-4-line ri-menu-5-line ri-menu-add-line ri-menu-fold-2-line ri-menu-fold-3-line ri-menu-fold-4-line ri-menu-fold-line ri-menu-line ri-menu-search-line ri-menu-unfold-2-line ri-menu-unfold-3-line ri-menu-unfold-4-line ri-menu-unfold-line ri-money-cny-box-line ri-money-cny-circle-line ri-money-dollar-box-line ri-money-dollar-circle-line ri-money-euro-box-line ri-money-euro-circle-line ri-money-pound-box-line ri-money-pound-circle-line ri-money-rupee-circle-line ri-moon-clear-line ri-moon-cloudy-line ri-moon-foggy-line ri-moon-line ri-more-2-line ri-more-line ri-music-2-line ri-music-ai-line ri-music-line ri-palette-line ri-pause-circle-line ri-pause-large-line ri-pause-line ri-pause-mini-line ri-phone-camera-line ri-phone-find-line ri-phone-line ri-phone-lock-line ri-pie-chart-2-line ri-pie-chart-box-line ri-pie-chart-line ri-plane-line ri-planet-line ri-play-circle-line ri-play-large-line ri-play-line ri-play-list-2-line ri-play-list-add-line ri-play-list-line ri-play-mini-line ri-play-reverse-large-line ri-play-reverse-line ri-play-reverse-mini-line ri-playstation-line ri-printer-cloud-line ri-printer-line ri-question-answer-line ri-question-line ri-questionnaire-line ri-rainbow-line ri-rainy-line ri-refresh-line ri-rocket-2-line ri-rocket-line ri-safe-2-line ri-safe-3-line ri-safe-line ri-save-2-line ri-save-3-line ri-save-line ri-search-2-line ri-search-eye-line ri-search-line ri-send-plane-2-line ri-send-plane-line ri-server-line ri-settings-2-line ri-settings-3-line ri-settings-4-line ri-settings-5-line ri-settings-6-line ri-settings-line ri-share-2-line ri-share-box-line ri-share-circle-line ri-share-forward-2-line ri-share-forward-box-line ri-share-forward-line ri-share-line ri-shield-check-line ri-shield-cross-line ri-shield-flash-line ri-shield-keyhole-line ri-shield-line ri-shield-star-line ri-shield-user-line ri-shopping-bag-2-line ri-shopping-bag-3-line ri-shopping-bag-4-line ri-shopping-bag-line ri-shopping-basket-2-line ri-shopping-basket-line ri-shopping-cart-2-line ri-shopping-cart-line ri-sparkling-2-line ri-sparkling-line ri-star-half-line ri-star-half-s-line ri-star-line ri-star-off-line ri-star-s-line ri-star-smile-line ri-sun-cloudy-line ri-sun-foggy-line ri-sun-line ri-table-alt-line ri-table-line ri-tablet-line ri-team-line ri-terminal-box-line ri-terminal-line ri-terminal-window-line ri-time-line ri-time-zone-line ri-timer-2-line ri-timer-flash-line ri-timer-line ri-trophy-line ri-upload-2-line ri-upload-cloud-2-line ri-upload-cloud-line ri-upload-line ri-user-2-line ri-user-3-line ri-user-4-line ri-user-5-line ri-user-6-line ri-user-add-line ri-user-community-line ri-user-follow-line ri-user-forbid-line ri-user-heart-line ri-user-line ri-user-location-line ri-user-minus-line ri-user-received-2-line ri-user-received-line ri-user-search-line ri-user-settings-line ri-user-shared-2-line ri-user-shared-line ri-user-smile-line ri-user-star-line ri-user-unfollow-line ri-user-voice-line ri-video-add-line ri-video-ai-line ri-video-chat-line ri-video-download-line ri-video-line ri-video-off-line ri-video-on-ai-line ri-video-on-line ri-video-upload-line ri-volume-down-line ri-volume-mute-line ri-volume-off-vibrate-line ri-volume-up-line ri-volume-vibrate-line ri-wallet-2-line ri-wallet-3-line ri-wallet-line ri-wifi-line ri-wifi-off-line ri-zoom-in-line ri-zoom-out-line'.trim().split(/\s+/).filter(Boolean);
+var CSS_SNIPPET = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.6.0/fonts/remixicon.css">';
+TB.require([
+  { name:'Remix Icon', css:[
+    'https://cdn.jsdelivr.net/npm/remixicon@4.6.0/fonts/remixicon.css',
+    'https://cdnjs.cloudflare.com/ajax/libs/remixicon/4.6.0/remixicon.css'
+  ] }
+]).then(function(ok){
+  if(!ok) return;
+  function render(){
+    var kw = $('q').value.trim().toLowerCase();
+    var size = +$('size').value, color = $('color').value, fill = $('fill').checked;
+    var list = ICONS.map(function(n){ return fill ? n.replace(/-line$/, '-fill') : n; })
+      .filter(function(n){ return !kw || n.indexOf(kw) !== -1; }).slice(0, 400);
+    $('total').textContent = '共 ' + ICONS.length + ' 个图标 · 当前显示 ' + list.length + ' 个';
+    var frag = document.createDocumentFragment();
+    list.forEach(function(name){
+      var card = TB.el('div', 'ic');
+      var i = document.createElement('i');
+      i.className = name;
+      i.style.cssText = 'font-size:' + size + 'px;color:' + color + ';';
+      var label = TB.el('span', '', name);
+      card.append(i, label);
+      card.onclick = function(){ TB.copy('<i class="' + name + '"></i>', $('status')); };
+      frag.appendChild(card);
+    });
+    $('grid').innerHTML = '';
+    $('grid').appendChild(frag);
+    if(fill) Array.prototype.forEach.call($('grid').children, function(c){
+      var ic = c.querySelector('i');
+      if(!ic || getComputedStyle(ic, ':before').content === 'none') c.remove();
+    });
+  }
+  $('q').addEventListener('input', render);
+  ['size','color','fill'].forEach(function(id){ $(id).addEventListener('input', render); });
+  $('copycss').onclick = function(){ TB.copy(CSS_SNIPPET, $('copycss')); };
+  render();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSS 生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>CSS 生成器</h1><p>渐变、阴影、圆角、玻璃拟态与动画关键帧，实时预览一键复制</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn mode" data-m="grad" type="button">渐变</button>
+    <button class="btn ghost mode" data-m="shadow" type="button">阴影</button>
+    <button class="btn ghost mode" data-m="glass" type="button">玻璃拟态</button>
+    <button class="btn ghost mode" data-m="anim" type="button">关键帧动画</button>
+  </div>
+  <div id="controls" class="grid-2"></div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">预览</strong><button class="btn ghost" id="copy" type="button">复制 CSS</button></div>
+  <div id="preview" style="height:180px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;"></div>
+  <div class="field" style="margin-top:14px;"><label for="code">生成的 CSS</label><textarea id="code" readonly style="min-height:100px;"></textarea></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var mode = 'grad';
+  var cfg = {
+    grad:{a:'#2f6feb',b:'#14a08a',angle:135,type:'linear'},
+    shadow:{x:0,y:8,blur:24,spread:0,color:'#202838',alpha:0.25,inset:false},
+    glass:{blur:14,alpha:0.25,radius:16},
+    anim:{name:'浮动',dur:2,ease:'ease-in-out',dist:14}
+  };
+  function slider(id,label,min,max,step,val){
+    var wrap = TB.el('div','field');
+    var l = TB.el('label','',label+'：'+val);
+    var inp = document.createElement('input');
+    inp.type='range'; inp.id=id; inp.min=min; inp.max=max; inp.step=step; inp.value=val;
+    inp.style.cssText='width:100%;accent-color:var(--accent);';
+    inp.addEventListener('input', function(){ l.textContent = label+'：'+inp.value; sync(); render(); });
+    wrap.appendChild(l); wrap.appendChild(inp); return wrap;
+  }
+  function color(id,label,val){
+    var wrap = TB.el('div','field'); wrap.appendChild(TB.el('label','',label));
+    var inp = document.createElement('input'); inp.type='color'; inp.id=id; inp.value=val;
+    inp.style.cssText='width:100%;height:36px;padding:2px;background:var(--bg);border:1px solid var(--border);border-radius:8px;';
+    inp.addEventListener('input', function(){ sync(); render(); }); wrap.appendChild(inp); return wrap;
+  }
+  function hexAlpha(hex, a){
+    var n = parseInt(hex.slice(1),16);
+    return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';
+  }
+  function controls(){
+    var c = $('controls'); c.innerHTML='';
+    if (mode==='grad'){
+      c.appendChild(color('a','颜色 A',cfg.grad.a));
+      c.appendChild(color('b','颜色 B',cfg.grad.b));
+      c.appendChild(slider('angle','角度',0,360,1,cfg.grad.angle));
+      var w = TB.el('div','field'); w.appendChild(TB.el('label','','类型'));
+      var sel = TB.el('select'); ['linear','radial','conic'].forEach(function(t){ var o=TB.el('option','',t); o.value=t; sel.appendChild(o); });
+      sel.value = cfg.grad.type; sel.style.cssText='padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;';
+      sel.addEventListener('change', function(){ cfg.grad.type=sel.value; render(); });
+      w.appendChild(sel); c.appendChild(w);
+    } else if (mode==='shadow'){
+      c.appendChild(slider('x','水平偏移',-40,40,1,cfg.shadow.x));
+      c.appendChild(slider('y','垂直偏移',-40,40,1,cfg.shadow.y));
+      c.appendChild(slider('blur','模糊',0,80,1,cfg.shadow.blur));
+      c.appendChild(slider('spread','扩展',-20,40,1,cfg.shadow.spread));
+      c.appendChild(color('color','颜色',cfg.shadow.color));
+      c.appendChild(slider('alpha','透明度',0.05,1,0.05,cfg.shadow.alpha));
+    } else if (mode==='glass'){
+      c.appendChild(slider('blur','模糊度',0,40,1,cfg.glass.blur));
+      c.appendChild(slider('alpha','背景透明度',0.05,0.8,0.05,cfg.glass.alpha));
+      c.appendChild(slider('radius','圆角',0,40,1,cfg.glass.radius));
+    } else {
+      c.appendChild(slider('dur','周期(秒)',0.4,6,0.2,cfg.anim.dur));
+      c.appendChild(slider('dist','位移(px)',2,60,2,cfg.anim.dist));
+      var w2 = TB.el('div','field'); w2.appendChild(TB.el('label','','缓动'));
+      var s2 = TB.el('select'); ['ease-in-out','linear','ease-in','ease-out'].forEach(function(t){ var o=TB.el('option','',t); o.value=t; s2.appendChild(o); });
+      s2.value=cfg.anim.ease; s2.style.cssText='padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;';
+      s2.addEventListener('change', function(){ cfg.anim.ease=s2.value; render(); });
+      w2.appendChild(s2); c.appendChild(w2);
+    }
+  }
+  function render(){
+    var p = $('preview'), css = '', keyframes = '';
+    p.style.cssText = 'height:180px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;color:#fff;border:1px solid var(--border);';
+    if (mode==='grad'){
+      var g = cfg.grad, fn = g.type==='linear' ? 'linear-gradient('+g.angle+'deg, '+g.a+', '+g.b+')'
+        : g.type==='radial' ? 'radial-gradient(circle, '+g.a+', '+g.b+')' : 'conic-gradient(from '+g.angle+'deg, '+g.a+', '+g.b+', '+g.a+')';
+      css = 'background: ' + fn + ';'; p.style.background = fn; p.textContent = 'Gradient';
+    } else if (mode==='shadow'){
+      var s = cfg.shadow;
+      css = 'box-shadow: ' + (s.inset?'inset ':'') + s.x+'px '+s.y+'px '+s.blur+'px '+s.spread+'px ' + hexAlpha(s.color, +s.alpha) + ';';
+      p.style.background='var(--surface)'; p.style.color='var(--text)'; p.style.boxShadow=css; p.textContent='Box shadow';
+    } else if (mode==='glass'){
+      var gl = cfg.glass;
+      css = 'background: rgba(255,255,255,'+gl.alpha+');\nbackdrop-filter: blur('+gl.blur+'px);\nborder-radius: '+gl.radius+'px;';
+      p.style.background = 'radial-gradient(circle at 20% 30%, #2f6feb, transparent 60%), radial-gradient(circle at 80% 70%, #14a08a, transparent 60%)';
+      var inner = TB.el('div');
+      inner.style.cssText = 'padding:36px 64px;color:var(--text);background:rgba(255,255,255,'+gl.alpha+');backdrop-filter:blur('+gl.blur+'px);border-radius:'+gl.radius+'px;border:1px solid rgba(255,255,255,0.4);';
+      inner.textContent='Glassmorphism'; p.textContent=''; p.appendChild(inner);
+    } else {
+      var an = cfg.anim;
+      keyframes = '@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-'+an.dist+'px); } }\n';
+      css = 'animation: float ' + an.dur + 's ' + an.ease + ' infinite;';
+      p.style.background='var(--surface-alt)'; p.style.color='var(--text)'; p.style.animation = 'float '+an.dur+'s '+an.ease+' infinite';
+      p.textContent='Animated';
+      var st = document.getElementById('kf-style') || document.createElement('style');
+      st.id='kf-style'; st.textContent=keyframes; document.head.appendChild(st);
+    }
+    $('code').value = keyframes + '.' + (mode==='anim'?'element':'preview') + ' {\n  ' + css.replace(/\n/g,'\n  ') + '\n}';
+  }
+  function sync(){
+    ['a','b','angle','x','y','blur','spread','color','alpha','radius','dur','dist'].forEach(function(id){
+      var el = $(id); if (!el) return;
+      var val = el.type === 'range' ? +el.value : el.value;
+      if (mode==='grad' && cfg.grad[id]!==undefined) cfg.grad[id]=val;
+      if (mode==='shadow' && cfg.shadow[id]!==undefined) cfg.shadow[id]=val;
+      if (mode==='glass' && cfg.glass[id]!==undefined) cfg.glass[id]=val;
+      if (mode==='anim' && cfg.anim[id]!==undefined) cfg.anim[id]=val;
+    });
+  }
+  function build(){
+    $('kf-style') && $('kf-style').remove();
+    controls();
+    $('code').value=''; $('preview').style.animation='none';
+    var p=$('preview'); p.innerHTML=''; render();
+  }
+  document.querySelectorAll('.mode').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.mode').forEach(function(x){ x.classList.toggle('ghost', x!==b); });
+      mode=b.getAttribute('data-m'); build();
+    });
+  });
+  $('copy').addEventListener('click', function(){ TB.copy($('code').value, this); });
+  build();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

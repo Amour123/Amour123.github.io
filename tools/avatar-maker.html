@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>几何头像生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .prev{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:20px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);}
+  .prev canvas{border-radius:50%;box-shadow:0 8px 22px rgba(0,0,0,.14);}
+  .grid-2{grid-template-columns:1fr 1fr;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>几何头像生成器</h1><p>按名字种子生成唯一几何头像（Identicon 风格），支持多尺寸 PNG 导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="grid-2">
+    <div class="field"><label>种子文字（相同文字始终生成相同头像）</label><input id="seed" value="小艾同学"></div>
+    <div class="field"><label>风格</label><select id="style"><option value="grid">对称像素格</option><option value="rings">同心环</option><option value="blob">流体圆块</option></select></div>
+  </div>
+  <div class="row">
+    <button class="btn" id="reroll" type="button">换个种子</button>
+    <button class="btn ghost" id="dl128" type="button">下载 128px</button>
+    <button class="btn ghost" id="dl512" type="button">下载 512px</button>
+    <button class="btn ghost" id="copy" type="button">复制 DataURL</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <div class="prev" id="prev" style="margin-top:14px;"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+  function rng(seed){var s=seed||1;return function(){s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+  function draw(size){
+    var c=document.createElement('canvas');c.width=c.height=size;
+    var g=c.getContext('2d'), r=rng(hash($('seed').value||'AHX')), style=$('style').value;
+    var h1=Math.floor(r()*360), h2=(h1+60+Math.floor(r()*140))%360;
+    var grad=g.createLinearGradient(0,0,size,size);
+    grad.addColorStop(0,'hsl('+h1+',72%,58%)');grad.addColorStop(1,'hsl('+h2+',70%,42%)');
+    g.fillStyle=grad;g.fillRect(0,0,size,size);
+    if(style==='grid'){
+      var n=6, cell=size/n;
+      for(var y=0;y<n;y++)for(var x=0;x<n/2;x++){
+        if(r()>.48){
+          g.fillStyle='hsla('+((h1+180)%360)+',80%,'+(68+r()*24)+'%,'+(.45+r()*.45)+')';
+          var rx=x*cell, ry=y*cell;
+          g.beginPath();g.roundRect(rx+cell*.08,ry+cell*.08,cell*.84,cell*.84,cell*.16);g.fill();
+          g.beginPath();g.roundRect(size-rx-cell+cell*.08,ry+cell*.08,cell*.84,cell*.84,cell*.16);g.fill();
+        }
+      }
+    }else if(style==='rings'){
+      var cnt=4+Math.floor(r()*4);
+      for(var i=0;i<cnt;i++){
+        g.beginPath();g.arc(size*(.25+r()*.5),size*(.25+r()*.5),size*(.08+r()*.34),0,Math.PI*2);
+        g.fillStyle='hsla('+((h1+i*37)%360)+',75%,'+(55+r()*25)+'%,'+(.28+r()*.42)+')';g.fill();
+      }
+    }else{
+      for(var k=0;k<7;k++){
+        var cx=r()*size,cy=r()*size,rad=size*(.12+r()*.28);
+        g.beginPath();g.arc(cx,cy,rad,0,Math.PI*2);
+        g.fillStyle='hsla('+((h2+k*25)%360)+',80%,'+(55+r()*25)+'%,.42)';g.fill();
+      }
+    }
+    return c;
+  }
+  function render(){
+    var prev=$('prev');prev.innerHTML='';
+    [64,128,256].forEach(function(s){var c=draw(s);c.style.width=s+'px';c.style.height=s+'px';prev.appendChild(c);});
+    TB.status('status','种子哈希 #'+hash($('seed').value||'AHX').toString(16).toUpperCase());
+  }
+  $('seed').addEventListener('input',render);
+  $('style').addEventListener('change',render);
+  $('reroll').addEventListener('click',function(){
+    var words=['AHX','小艾','星河','橘子','深海','月光','代码','矢量','云朵','薄荷'];
+    $('seed').value=words[Math.floor(Math.random()*words.length)]+'-'+Math.floor(Math.random()*999);render();
+  });
+  function dl(s){draw(s).toBlob(function(b){if(b)TB.download('avatar-'+s+'.png',b);},'image/png');}
+  $('dl128').addEventListener('click',function(){dl(128);});
+  $('dl512').addEventListener('click',function(){dl(512);});
+  $('copy').addEventListener('click',function(){TB.copy(draw(256).toDataURL('image/png'),this);});
+  render();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

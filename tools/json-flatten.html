@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON 扁平化与还原</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>.grid-2{grid-template-columns:1fr 1fr;}</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>JSON 扁平化与还原</h1><p>将嵌套对象/数组展开为点号或方括号路径键值，并可无损还原结构</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <label class="muted">分隔符 <select id="sep" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="dot">a.b.c / a[0].b</option><option value="slash">a/b/c</option><option value="bracket">a[b][c]</option></select></label>
+    <button class="btn" id="flatten" type="button">扁平化 →</button>
+    <button class="btn ghost" id="unflatten" type="button">← 还原嵌套</button>
+    <button class="btn ghost" id="swap" type="button">⇄ 交换输入输出</button>
+    <button class="btn ghost" id="copy" type="button">复制结果</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="in">输入</label><textarea id="in" style="min-height:280px" spellcheck="false">{"app": "AHX", "groups": [{"name": "文本", "count": 14}], "meta": {"local": true}}</textarea></div>
+    <div class="field"><label for="out">输出</label><textarea id="out" readonly style="min-height:280px" spellcheck="false"></textarea></div>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function join(parent,key,mode){
+    if(!parent)return mode==='slash'?key:mode==='bracket'?'['+key+']':key;
+    if(mode==='slash')return parent+'/'+key;
+    if(mode==='bracket')return parent+'['+key+']';
+    return /^\d+$/.test(key)?parent+'['+key+']':parent+'.'+key;
+  }
+  function flatten(v,prefix,mode,out){
+    if(v&&typeof v==='object'){
+      Object.keys(v).forEach(function(k){flatten(v[k],join(prefix,k,mode),mode,out);});
+    }else out[prefix]=v;
+  }
+  function parsePath(p,mode){
+    if(mode==='slash')return p.split('/');
+    if(mode==='bracket')return p.replace(/\]/g,'').split('[').filter(Boolean);
+    return p.replace(/\[(\d+)\]/g,'.$1').split('.').filter(Boolean);
+  }
+  function setPath(root,parts,val){
+    var cur=root;
+    parts.forEach(function(k,i){
+      if(i===parts.length-1){cur[k]=val;return;}
+      var next=parts[i+1];
+      if(cur[k]===undefined||cur[k]===null||typeof cur[k]!=='object')cur[k]=/^\d+$/.test(next)?[]:{};
+      cur=cur[k];
+    });
+  }
+  function runFlat(){
+    var mode=$('sep').value, out={};
+    var v=JSON.parse($('in').value);
+    flatten(v,'',mode,out);
+    $('out').value=JSON.stringify(out,null,2);
+    TB.status('status','展开为 '+Object.keys(out).length+' 个叶子键');
+  }
+  function runUnflat(){
+    var mode=$('sep').value, flat=JSON.parse($('in').value);
+    var root={};
+    Object.keys(flat).forEach(function(k){setPath(root,parsePath(k,mode),flat[k]);});
+    $('out').value=JSON.stringify(root,null,2);
+    TB.status('status','已还原嵌套结构');
+  }
+  $('flatten').addEventListener('click',function(){try{runFlat();}catch(e){TB.status('status','错误：'+e.message,true);}});
+  $('unflatten').addEventListener('click',function(){try{runUnflat();}catch(e){TB.status('status','错误：'+e.message,true);}});
+  $('swap').addEventListener('click',function(){var t=$('in').value;$('in').value=$('out').value;$('out').value=t;});
+  $('copy').addEventListener('click',function(){TB.copy($('out').value,this);});
+  try{runFlat();}catch(e){}
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

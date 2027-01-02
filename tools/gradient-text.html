@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>渐变文字生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .stage{min-height:150px;display:grid;place-items:center;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);overflow:hidden;}
+  .sample{font-size:clamp(28px,6vw,56px);font-weight:800;letter-spacing:-.03em;text-align:center;padding:16px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>渐变文字生成器</h1><p>调节渐变角度、色标与描边，实时预览并复制 CSS 代码</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label>预览文字</label><input id="text" value="AHX TOOLKIT"></div>
+  <div class="row" style="align-items:flex-end;">
+    <label class="muted">角度 <input id="angle" type="range" min="0" max="360" value="110" style="width:120px"><span id="av">110°</span></label>
+    <label class="muted">起始色 <input id="c1" type="color" value="#5b9bff" style="width:48px;height:32px;padding:2px;"></label>
+    <label class="muted">中间色 <input id="c2" type="color" value="#2f6feb" style="width:48px;height:32px;padding:2px;"></label>
+    <label class="muted">结束色 <input id="c3" type="color" value="#6f5cf6" style="width:48px;height:32px;padding:2px;"></label>
+    <label class="muted"><input id="stroke" type="checkbox"> 文字描边</label>
+    <label class="muted"><input id="animate" type="checkbox"> 流动动画</label>
+    <button class="btn" id="copy" type="button">复制 CSS</button>
+  </div>
+  <div class="stage" id="stage" style="margin-top:14px;"><div class="sample" id="sample"></div></div>
+</section>
+<section class="panel"><div class="field"><label for="code">CSS 代码</label><textarea id="code" readonly style="min-height:150px" spellcheck="false"></textarea></div></section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function build(){
+    var a=Number($('angle').value), c1=$('c1').value, c2=$('c2').value, c3=$('c3').value;
+    var grad='linear-gradient('+a+'deg, '+c1+' 0%, '+c2+' 50%, '+c3+' 100%)';
+    var s=$('sample');s.textContent=$('text').value||'AHX';
+    s.style.backgroundImage=$('animate').checked?'linear-gradient('+a+'deg,'+c1+','+c2+','+c3+','+c1+','+c2+','+c3+')':grad;
+    s.style.backgroundSize=$('animate').checked?'200% auto':'auto';
+    s.style.webkitBackgroundClip='text';s.style.backgroundClip='text';s.style.color='transparent';
+    s.style.animation=$('animate').checked?'gt-flow 4s linear infinite':'none';
+    if($('stroke').checked){s.style.webkitTextStroke='1px '+c3;}else{s.style.webkitTextStroke='0';}
+    $('av').textContent=a+'°';
+    $('code').value='.gradient-text {\n'+
+      '  font-weight: 800;\n'+
+      '  background: '+grad+';\n'+
+      ($('animate').checked?'  background-size: 200% auto;\n  animation: gt-flow 4s linear infinite;\n':'')+
+      '  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n'+
+      ($('stroke').checked?'  -webkit-text-stroke: 1px '+c3+';\n':'')+
+      '}\n'+
+      ($('animate').checked?'@keyframes gt-flow { to { background-position: 200% center; } }\n':'');
+  }
+  ['text','angle','c1','c2','c3','stroke','animate'].forEach(function(k){$(k).addEventListener('input',build);$(k).addEventListener('change',build);});
+  $('copy').addEventListener('click',function(){TB.copy($('code').value,this);});
+  build();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

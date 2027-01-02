@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>百分比计算器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;}
+  .pitem{padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-alt);}
+  .pitem .lbl{font-size:12px;color:var(--text-sub);}
+  .pitem .val{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;word-break:break-all;}
+  .up{color:#e04848;} .down{color:#12a365;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>百分比计算器</h1><p>涨幅、折扣、占比与原价反推，一次算全</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;align-items:flex-end;">
+    <div class="field" style="flex:1 1 150px;"><label>基准值 A</label><input id="a" type="number" value="120" step="any"></div>
+    <div class="field" style="flex:1 1 150px;"><label>对比值 B</label><input id="b" type="number" value="150" step="any"></div>
+    <div class="field" style="flex:1 1 150px;"><label>折扣率 (%) / 目标增幅 (%)</label><input id="rate" type="number" value="20" step="any"></div>
+    <div class="field" style="flex:1 1 150px;"><label>折后价 / 增长后值</label><input id="after" type="number" value="96" step="any"></div>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;"><strong style="font-size:14px;">A 与 B 的关系</strong><span class="muted">涨用红、跌用绿</span></div>
+  <div class="pgrid" id="g1"></div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;"><strong style="font-size:14px;">折扣与反推</strong></div>
+  <div class="pgrid" id="g2"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+function num(id){ var v=parseFloat($(id).value); return isFinite(v)?v:NaN; }
+function fmt(n,d){ if(!isFinite(n))return '—'; return Number(n.toFixed(d===undefined?4:d)).toLocaleString('zh-CN',{maximumFractionDigits:d===undefined?4:d}); }
+function item(grid,label,val,cls){
+  var d=TB.el('div','pitem');
+  d.appendChild(TB.el('div','lbl',label));
+  d.appendChild(TB.el('div','val'+(cls?' '+cls:''),val));
+  $(grid).appendChild(d);
+}
+function calc(){
+  var a=num('a'), b=num('b'), rate=num('rate'), after=num('after');
+  $('g1').innerHTML=''; $('g2').innerHTML='';
+  if(isFinite(a)&&isFinite(b)){
+    var diff=b-a, pct=a!==0?diff/Math.abs(a)*100:NaN;
+    item('g1','差值 (B − A)',fmt(diff));
+    item('g1','变化率',isFinite(pct)?(fmt(pct)+' %'):'—',pct>0?'up':pct<0?'down':'');
+    item('g1','B 占 A',a!==0?fmt(b/a*100)+' %':'—');
+    item('g1','A 占 B',b!==0?fmt(a/b*100)+' %':'—');
+  } else ['差值 (B − A)','变化率','B 占 A','A 占 B'].forEach(function(l){item('g1',l,'—');});
+  if(isFinite(a)&&isFinite(rate)){
+    item('g2','A 打折 '+fmt(rate,2)+'% 后',fmt(a*(1-rate/100)));
+    item('g2','省下金额',fmt(a*rate/100));
+    item('g2','A 增长 '+fmt(rate,2)+'% 后',fmt(a*(1+rate/100)));
+  } else ['A 打折后','省下金额','A 增长后'].forEach(function(l){item('g2',l,'—');});
+  if(isFinite(after)&&isFinite(rate)&&Math.abs(1-rate/100)>1e-9){
+    item('g2','折后 '+fmt(after)+' 的原价',fmt(after/(1-rate/100)));
+  } else item('g2','折后反推原价','—');
+}
+['a','b','rate','after'].forEach(function(id){ $(id).addEventListener('input',calc); });
+calc();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

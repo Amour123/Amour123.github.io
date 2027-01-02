@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>前端代码美化</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>前端代码美化</h1><p>js-beautify 格式化 HTML / CSS / JS，支持缩进与轻量压缩</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <select id="type" style="width:auto;"><option value="html">HTML</option><option value="css">CSS</option><option value="js">JavaScript</option><option value="json">JSON（原生）</option></select>
+    <label class="muted" for="size">缩进</label>
+    <select id="size" style="width:auto;"><option value="2">2 空格</option><option value="4">4 空格</option><option value="1">1 空格</option><option value="tab">Tab</option></select>
+    <button class="btn" id="fmt" type="button">格式化</button>
+    <button class="btn ghost" id="min" type="button">轻量压缩</button>
+    <button class="btn ghost" id="swap" type="button">交换输入输出</button>
+    <button class="btn ghost" id="copy" type="button">复制结果</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="src">输入</label><textarea id="src" spellcheck="false" style="min-height:300px;" placeholder="粘贴 HTML / CSS / JS 代码"></textarea></div>
+    <div class="field"><label for="out">输出</label><textarea id="out" readonly spellcheck="false" style="min-height:300px;"></textarea></div>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+TB.require([
+  { name:'js-beautify (JS)', js:['https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify.min.js'] },
+  { name:'js-beautify (CSS)', js:['https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-css.min.js'] },
+  { name:'js-beautify (HTML)', js:['https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-html.min.js'],
+    check:function(){ return !!(window.html_beautify && window.css_beautify && window.js_beautify); } }
+]).then(function(ok){
+  if(!ok) return;
+  function opts(){
+    var s = $('size').value;
+    return { indent_size: s==='tab' ? 1 : +s, indent_char: s==='tab' ? '\t' : ' ', preserve_newlines:true, max_preserve_newlines:2, wrap_line_length:0, end_with_newline:false };
+  }
+  function format(){
+    var code = $('src').value, type = $('type').value;
+    var res;
+    try {
+      if(type==='html') res = window.html_beautify(code, opts());
+      else if(type==='css') res = window.css_beautify(code, opts());
+      else if(type==='js') res = window.js_beautify(code, opts());
+      else res = JSON.stringify(JSON.parse(code), null, $('size').value==='tab'?'\t':+$('size').value);
+      $('out').value = res;
+      TB.status('status', '已格式化 · ' + res.length + ' 字符');
+    } catch(e){ TB.status('status', '错误：' + e.message, true); }
+  }
+  function minify(){
+    var code = $('src').value, type = $('type').value;
+    if(type==='json'){
+      try { $('out').value = JSON.stringify(JSON.parse(code)); TB.status('status','已压缩'); }
+      catch(e){ TB.status('status','错误：'+e.message,true); }
+      return;
+    }
+    // 用占位符保护字面量与标签原文，避免误删字符串/模板内容里的空白
+    var store = [];
+    var hold = function(s){ store.push(s); return '\u0000' + (store.length-1) + '\u0000'; };
+    var protectedCode = code;
+    if(type==='html'){
+      protectedCode = protectedCode.replace(/<(pre|textarea|script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, function(m){ return hold(m); });
+      protectedCode = protectedCode.replace(/<!--[\s\S]*?-->/g, '');
+      protectedCode = protectedCode.replace(/>\s+</g, '><').replace(/\s{2,}/g, ' ');
+    } else {
+      protectedCode = protectedCode.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, function(m){ return hold(m); });
+      protectedCode = protectedCode.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+      protectedCode = protectedCode.replace(/\s*([{};:,>~+])\s*/g, '$1').replace(/\s{2,}/g, ' ');
+    }
+    $('out').value = protectedCode.replace(/\u0000(\d+)\u0000/g, function(_,i){ return store[+i]; }).trim();
+    TB.status('status', '已轻量压缩 · ' + $('out').value.length + ' 字符');
+  }
+  $('fmt').onclick = format;
+  $('min').onclick = minify;
+  $('swap').onclick = function(){ var v=$('src').value; $('src').value=$('out').value; $('out').value=v; };
+  $('copy').onclick = function(){ TB.copy($('out').value, $('copy')); };
+  $('src').value = '<div class="card">\n  <h2>标题</h2>\n  <p>一行文本  带多余空格</p>\n  <ul><li>A</li><li>B</li></ul>\n</div>';
+  format();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

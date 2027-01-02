@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>国际象棋</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.wrap{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;}
+#board{width:400px;max-width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border:6px solid #6b4f3a;border-radius:6px;user-select:none;box-shadow:0 10px 30px rgba(0,0,0,.18);}
+.sq{display:grid;place-items:center;font-size:34px;line-height:1;cursor:pointer;position:relative;}
+.light{background:#f0d9b5;}.dark{background:#b58863;}
+.sq.sel::after{content:"";position:absolute;inset:0;background:rgba(47,111,235,.42);}
+.sq.dot::before{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(20,30,50,.28);z-index:1;}
+.sq.cap::before{content:"";position:absolute;inset:6%;border:4px solid rgba(20,30,50,.32);border-radius:50%;}
+.pc{position:relative;z-index:2;}
+.pc.w{color:#fff;text-shadow:0 1px 2px #222,0 0 1px #111;}
+.pc.b{color:#1b202b;text-shadow:0 1px 0 rgba(255,255,255,.45);}
+.coord{position:absolute;font-size:9px;font-weight:700;opacity:.7;}
+.sq.light .coord{color:#b58863;}.sq.dark .coord{color:#f0d9b5;}
+#info{flex:1;min-width:240px;}
+#pgn{font-size:12px;min-height:110px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>国际象棋</h1><p>chess.js 规则引擎，双人local / 人机对战、合法着法高亮、撤销与 PGN 棋谱</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="wrap">
+    <div id="board"></div>
+    <div id="info">
+      <div class="row" style="flex-wrap:wrap;margin-bottom:12px;">
+        <select id="mode" style="width:auto;"><option value="ai">人机（你执白）</option><option value="pvp">双人对战</option></select>
+        <button class="btn" id="undo" type="button">撤销</button>
+        <button class="btn ghost" id="flip" type="button">翻转</button>
+        <button class="btn ghost" id="reset" type="button">重开</button>
+        <button class="btn ghost" id="copypgn" type="button">复制棋谱</button>
+      </div>
+      <div id="turn" style="font-size:15px;font-weight:600;margin-bottom:8px;"></div>
+      <div class="field"><label for="pgn">PGN 棋谱</label><textarea id="pgn" readonly spellcheck="false"></textarea></div>
+      <div class="field" style="margin-top:8px;"><label for="fen">FEN</label><input id="fen" readonly></div>
+      <div class="muted" id="status" style="margin-top:10px;"></div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var GLYPH = { wk:'♔', wq:'♕', wb:'♗', wn:'♘', wrk:'♖', wp:'♙', bk:'♚', bq:'♛', bb:'♝', bn:'♞', brk:'♜', bp:'♟' };
+var VALUE = { p:1, n:3, b:3, r:5, q:9, k:0 };
+TB.require([
+  { name:'chess.js', js:[
+    'https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.11.0/chess.min.js',
+    'https://cdn.jsdelivr.net/npm/chess.js@0.11.0/chess.js'
+  ], check:function(){ return !!window.Chess; } }
+]).then(function(ok){
+  if(!ok) return;
+  var game = new window.Chess(), selected = null, flipped = false, aiBusy = false;
+  var FILES = 'abcdefgh';
+
+  function render(){
+    var board = $('board'); board.innerHTML = '';
+    var ranks = flipped ? [1,2,3,4,5,6,7,8] : [8,7,6,5,4,3,2,1];
+    var files = flipped ? 'hgfedcba' : FILES;
+    var targets = selected ? game.moves({ square:selected, verbose:true }) : [];
+    ranks.forEach(function(r, ri){
+      for(var fi=0;fi<8;fi++){
+        var f = files[fi], sq = f + r;
+        var cell = document.createElement('div');
+        cell.className = 'sq ' + ((ri + fi) % 2 === 0 ? 'light' : 'dark');
+        cell.dataset.sq = sq;
+        if(fi === 0){ var cr = document.createElement('span'); cr.className='coord'; cr.style.cssText='top:3px;left:4px;'; cr.textContent=r; cell.appendChild(cr); }
+        if(ri === 7){ var cf = document.createElement('span'); cf.className='coord'; cf.style.cssText='bottom:3px;right:4px;'; cf.textContent=f; cell.appendChild(cf); }
+        var pc = game.get(sq);
+        if(pc){
+          var key = pc.color + (pc.type === 'r' ? 'rk' : pc.type);
+          var sp = document.createElement('span');
+          sp.className = 'pc ' + pc.color;
+          sp.textContent = GLYPH[key] || (pc.color === 'w' ? '♙' : '♟');
+          cell.appendChild(sp);
+        }
+        if(selected === sq) cell.classList.add('sel');
+        var mv = targets.find(function(m){ return m.to === sq; });
+        if(mv) cell.classList.add(pc || mv.flags.indexOf('e') >= 0 ? 'cap' : 'dot');
+        cell.onclick = function(){ click(sq); };
+        board.appendChild(cell);
+      }
+    });
+    var side = game.turn() === 'w' ? '白方' : '黑方';
+    var state = game.in_checkmate() ? '将死' : game.in_stalemate() ? '逼和' : game.in_check() ? '将军' : game.game_over() ? '和棋' : '';
+    $('turn').textContent = '轮到 ' + side + (state ? ' · ' + state : '');
+    $('pgn').value = game.pgn();
+    $('fen').value = game.fen();
+    $('status').textContent = aiBusy ? 'AI 思考中…' : (game.game_over() ? '对局结束，可点「重开」' : '点击棋子查看合法走法');
+  }
+  function click(sq){
+    if(game.game_over() || aiBusy) return;
+    if($('mode').value === 'ai' && game.turn() === 'b') return;
+    var pc = game.get(sq);
+    if(selected){
+      var moves = game.moves({ square:selected, verbose:true });
+      var m = moves.find(function(x){ return x.to === sq; });
+      if(m){
+        try { game.move({ from:m.from, to:m.to, promotion:'q' }); }
+        catch(e){}
+        selected = null;
+        render();
+        maybeAI();
+        return;
+      }
+    }
+    selected = (pc && pc.color === game.turn()) ? sq : null;
+    render();
+  }
+  function maybeAI(){
+    if($('mode').value !== 'ai' || game.game_over() || game.turn() !== 'b') return;
+    aiBusy = true; render();
+    setTimeout(function(){
+      var moves = game.moves({ verbose:true });
+      if(moves.length){
+        var best = [], bestScore = -999;
+        moves.forEach(function(m){
+          var s = (m.captured ? VALUE[m.captured] * 2 : 0) + (m.promotion ? 8 : 0) + (m.san.indexOf('+') >= 0 ? 1.2 : 0) + Math.random() * 0.7;
+          var undo = game.move(m);
+          var reply = game.moves({ verbose:true });
+          var risk = reply.reduce(function(acc, r){ return Math.max(acc, r.captured ? VALUE[r.captured] : 0); }, 0);
+          s -= risk * 0.6;
+          game.undo();
+          if(s > bestScore + 0.01){ bestScore = s; best = [m]; }
+          else if(Math.abs(s - bestScore) <= 0.01) best.push(m);
+        });
+        var pick = best[Math.floor(Math.random()*best.length)];
+        game.move({ from:pick.from, to:pick.to, promotion:'q' });
+      }
+      aiBusy = false; render();
+    }, 260);
+  }
+  $('undo').onclick = function(){
+    var n = $('mode').value === 'ai' && game.turn() === 'w' ? 2 : 1;
+    for(var i=0;i<n;i++) game.undo();
+    selected = null; aiBusy = false; render();
+  };
+  $('flip').onclick = function(){ flipped = !flipped; render(); };
+  $('reset').onclick = function(){ game.reset(); selected=null; aiBusy=false; render(); };
+  $('copypgn').onclick = function(){ TB.copy(game.pgn(), $('copypgn')); };
+  $('mode').addEventListener('change', function(){ game.reset(); selected=null; aiBusy=false; render(); maybeAI(); });
+  render();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

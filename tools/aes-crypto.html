@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AES-GCM 加解密</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>AES-GCM 加解密</h1><p>Web Crypto 本地运算，PBKDF2 派生密钥，随机盐与 IV，密文格式 AHX1:...</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="pwd">口令</label><input id="pwd" type="password" placeholder="输入加密口令" value="ahx-demo-2027"></div>
+  <div class="grid-2">
+    <div class="field"><label for="in">明文</label><textarea id="in" placeholder="要加密的内容">工具站 · 本地优先，数据不上传</textarea></div>
+    <div class="field"><label for="out">密文 / 解密结果</label><textarea id="out" readonly placeholder="点击加密或解密后显示"></textarea></div>
+  </div>
+  <div class="row">
+    <button class="btn" id="enc" type="button">加密</button>
+    <button class="btn ghost" id="dec" type="button">解密</button>
+    <button class="btn ghost" id="copy" type="button">复制结果</button>
+    <span class="muted" id="status">AES-256-GCM · PBKDF2-SHA256 120000 次迭代</span>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function b64(buf){var s='';new Uint8Array(buf).forEach(function(b){s+=String.fromCharCode(b);});return btoa(s);}
+  function unb64(str){var s=atob(str),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}
+  function key(pwd,salt){
+    return crypto.subtle.importKey('raw',new TextEncoder().encode(pwd),'PBKDF2',false,['deriveKey']).then(function(base){
+      return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:120000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    });
+  }
+  function guard(){
+    if(!window.crypto||!crypto.subtle){TB.status('status','需要 HTTPS 或 localhost 安全上下文才能使用 Web Crypto',true);return false;}
+    if(!$('pwd').value){TB.status('status','请输入口令',true);return false;}
+    return true;
+  }
+  $('enc').addEventListener('click',function(){
+    if(!guard())return;
+    var salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+    key($('pwd').value,salt).then(function(k){
+      return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k,new TextEncoder().encode($('in').value));
+    }).then(function(cipher){
+      var joined=new Uint8Array(salt.length+iv.length+cipher.byteLength);
+      joined.set(salt,0);joined.set(iv,16);joined.set(new Uint8Array(cipher),28);
+      $('out').value='AHX1:'+b64(joined);
+      TB.status('status','加密成功，密文 '+joined.length+' 字节（含盐与 IV）');
+    }).catch(function(e){TB.status('status','加密失败：'+e.message,true);});
+  });
+  $('dec').addEventListener('click',function(){
+    if(!guard())return;
+    var text=$('out').value.trim()||$('in').value.trim();
+    if(!text.startsWith('AHX1:')){TB.status('status','密文需以 AHX1: 开头',true);return;}
+    try{
+      var raw=unb64(text.slice(5));
+      if(raw.length<29)throw new Error('密文过短');
+      var salt=raw.slice(0,16), iv=raw.slice(16,28), cipher=raw.slice(28);
+      key($('pwd').value,salt).then(function(k){
+        return crypto.subtle.decrypt({name:'AES-GCM',iv:iv},k,cipher);
+      }).then(function(plain){
+        $('in').value=new TextDecoder().decode(plain);
+        TB.status('status','解密成功，口令正确');
+      }).catch(function(){TB.status('status','解密失败：口令错误或数据被篡改',true);});
+    }catch(e){TB.status('status','密文格式错误',true);}
+  });
+  $('copy').addEventListener('click',function(){TB.copy($('out').value,this);});
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

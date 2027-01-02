@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>简易思维导图</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .node rect{transition:stroke .16s;}
+  .node{cursor:pointer;}
+  .node.sel rect{stroke:var(--accent);stroke-width:2.5;}
+  .mm-svg{width:100%;height:520px;border:1px solid var(--border);border-radius:10px;background:var(--surface-alt);display:block;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>简易思维导图</h1><p>点击节点选中，支持增删改与 JSON 导入导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;">
+    <button class="btn" id="add" type="button">添加子节点</button>
+    <button class="btn ghost" id="edit" type="button">重命名</button>
+    <button class="btn ghost" id="del" type="button">删除节点</button>
+    <button class="btn ghost" id="export" type="button">导出 JSON</button>
+    <button class="btn ghost" id="import" type="button">导入 JSON</button>
+    <button class="btn ghost" id="reset" type="button">重置</button>
+    <span class="muted" id="status"></span>
+  </div>
+</section>
+<section class="panel">
+  <svg id="svg" class="mm-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var SVG='http://www.w3.org/2000/svg';
+function demo(){
+  return {id:'n1',text:'AHX 工具站',children:[
+    {id:'n2',text:'文本与编码',children:[{id:'n21',text:'JSON 结构对比'},{id:'n22',text:'YAML ↔ JSON'},{id:'n23',text:'SQL 格式化'}]},
+    {id:'n3',text:'计算与生成',children:[{id:'n31',text:'表达式计算器'},{id:'n32',text:'任意进制互转'}]},
+    {id:'n4',text:'本地数据与调试',children:[{id:'n41',text:'URL 解析'},{id:'n42',text:'JWT 解码'}]}
+  ]};
+}
+var root=demo(), selected='n1', nid=100, colors=['#2f6feb','#14a08a','#e8704f','#8b5cf6','#db5fa5','#d99a1e','#2e9e5b'];
+function find(node,id,parent){
+  if(node.id===id)return {node:node,parent:parent};
+  for(var i=0;i<(node.children||[]).length;i++){
+    var r=find(node.children[i],id,node);
+    if(r)return r;
+  }
+  return null;
+}
+function leaves(n){ return n.children&&n.children.length?n.children.reduce(function(s,c){return s+leaves(c);},0):1; }
+function layout(n,depth,slot,positions){
+  var total=leaves(n), y=slot+total/2;
+  positions[n.id]={x:40+depth*210,y:y*42,depth:depth,node:n};
+  var cur=slot;
+  (n.children||[]).forEach(function(c){ cur=layout(c,depth+1,cur,positions); });
+  return slot+total;
+}
+function render(){
+  var pos={}; layout(root,0,0,pos);
+  var all=Object.keys(pos).map(function(k){return pos[k];});
+  var maxX=Math.max.apply(null,all.map(function(p){return p.x;}))+220;
+  var maxY=Math.max.apply(null,all.map(function(p){return p.y;}))+60;
+  var svg=$('svg'); svg.innerHTML='';
+  svg.setAttribute('viewBox','0 0 '+Math.max(700,maxX)+' '+Math.max(360,maxY));
+  var style=getComputedStyle(document.documentElement);
+  var stroke=style.getPropertyValue('--accent').trim()||'#2f6feb';
+  var textColor=style.getPropertyValue('--text').trim()||'#1c2028';
+  var surf=style.getPropertyValue('--surface').trim()||'#fff';
+  // 连线
+  all.forEach(function(p){
+    (p.node.children||[]).forEach(function(c){
+      var q=pos[c.id]; if(!q)return;
+      var x1=p.x+150, y1=p.y+17, x2=q.x, y2=q.y+17;
+      var path=document.createElementNS(SVG,'path');
+      path.setAttribute('d','M'+x1+' '+y1+' C'+((x1+x2)/2)+' '+y1+','+((x1+x2)/2)+' '+y2+','+x2+' '+y2);
+      path.setAttribute('fill','none');
+      path.setAttribute('stroke',colors[p.depth%colors.length]);
+      path.setAttribute('stroke-opacity','0.6');
+      path.setAttribute('stroke-width','2');
+      svg.appendChild(path);
+    });
+  });
+  // 节点
+  all.forEach(function(p){
+    var g=document.createElementNS(SVG,'g');
+    g.setAttribute('class','node'+(p.node.id===selected?' sel':''));
+    var w=Math.max(90,Math.min(190,p.node.text.length*13+28));
+    var rect=document.createElementNS(SVG,'rect');
+    rect.setAttribute('x',p.x); rect.setAttribute('y',p.y);
+    rect.setAttribute('width',w); rect.setAttribute('height',34);
+    rect.setAttribute('rx',9);
+    rect.setAttribute('fill',surf);
+    rect.setAttribute('stroke',colors[p.depth%colors.length]);
+    rect.setAttribute('stroke-width','1.5');
+    g.appendChild(rect);
+    var t=document.createElementNS(SVG,'text');
+    t.setAttribute('x',p.x+14); t.setAttribute('y',p.y+22);
+    t.setAttribute('fill',textColor);
+    t.setAttribute('font-size','13'); t.setAttribute('font-weight',p.depth===0?'700':'500');
+    t.textContent=p.node.text.length>14?p.node.text.slice(0,13)+'…':p.node.text;
+    g.appendChild(t);
+    g.onclick=function(){ selected=p.node.id; render(); };
+    svg.appendChild(g);
+  });
+  TB.status('status','节点 '+all.length+' 个');
+}
+$('add').onclick=function(){
+  var r=find(root,selected); if(!r)return;
+  var text=prompt('新子节点名称：','新节点'); if(text===null||!text.trim())return;
+  r.node.children=r.node.children||[];
+  var n={id:'n'+(++nid),text:text.trim(),children:[]};
+  r.node.children.push(n); selected=n.id; render();
+};
+$('edit').onclick=function(){
+  var r=find(root,selected); if(!r||!r.parent)return;
+  var text=prompt('重命名节点：',r.node.text); if(text===null||!text.trim())return;
+  r.node.text=text.trim(); render();
+};
+$('del').onclick=function(){
+  var r=find(root,selected); if(!r||!r.parent)return;
+  if(!confirm('删除「'+r.node.text+'」及其子节点？'))return;
+  r.parent.children=r.parent.children.filter(function(c){return c.id!==selected;});
+  selected=r.parent.id; render();
+};
+$('export').onclick=function(){ TB.copy(JSON.stringify(root,null,2),this); };
+$('import').onclick=function(){
+  var s=prompt('粘贴思维导图 JSON：'); if(!s)return;
+  try{ var d=JSON.parse(s); if(!d||!d.text)throw new Error('缺少 text'); root=d; selected=root.id||'n1'; render(); }
+  catch(e){ TB.status('status','导入失败：'+e.message,true); }
+};
+$('reset').onclick=function(){ root=demo(); selected='n1'; render(); };
+render();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

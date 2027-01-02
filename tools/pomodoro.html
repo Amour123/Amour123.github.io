@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>番茄钟</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>番茄钟</h1><p>专注/短休/长休轮转，到点提示音与桌面通知</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel" style="text-align:center;">
+  <div class="row" style="justify-content:center;margin-bottom:14px;">
+    <button class="btn mode" data-m="focus" type="button">专注 25m</button>
+    <button class="btn ghost mode" data-m="short" type="button">短休 5m</button>
+    <button class="btn ghost mode" data-m="long" type="button">长休 15m</button>
+  </div>
+  <div id="clock" style="font-size:68px;font-weight:600;font-family:ui-monospace,monospace;letter-spacing:-0.03em;line-height:1.2;">25:00</div>
+  <div class="muted" id="phase" style="margin:6px 0 16px;">准备专注</div>
+  <div style="height:6px;background:var(--surface-alt);border-radius:6px;overflow:hidden;max-width:420px;margin:0 auto 18px;"><div id="bar" style="height:100%;width:100%;background:var(--accent);"></div></div>
+  <div class="row" style="justify-content:center;">
+    <button class="btn" id="start" type="button">开始</button>
+    <button class="btn ghost" id="reset" type="button">重置</button>
+    <button class="btn ghost" id="notify" type="button">启用桌面通知</button>
+  </div>
+  <div class="row" style="justify-content:center;margin-top:16px;" id="stats"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var MODES = { focus:[25,'专注'], short:[5,'短休息'], long:[15,'长休息'] };
+  var DUR = { focus:25*60, short:5*60, long:15*60 };
+  var dayKey = 'pomodoro-done-' + new Date().toLocaleDateString('sv-SE');
+  var mode='focus', remain=DUR.focus, timer=null, done=Number(localStorage.getItem(dayKey)||0);
+  function fmt(s){ return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+  function draw(){
+    $('clock').textContent = fmt(remain);
+    $('bar').style.width = (remain / DUR[mode] * 100) + '%';
+    $('phase').textContent = (timer ? '进行中 · ' : '暂停 · ') + MODES[mode][1];
+    TB.stats($('stats'), ['今日完成 ' + done + ' 个番茄', '模式 ' + MODES[mode][1]]);
+  }
+  function beep(){
+    try {
+      var ctx = new (window.AudioContext||window.webkitAudioContext)();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880; g.gain.value = 0.15;
+      o.start(); o.stop(ctx.currentTime + 0.35);
+    } catch(e) {}
+  }
+  function finish(){
+    clearInterval(timer); timer=null;
+    if (mode==='focus') { done++; localStorage.setItem(dayKey, done); }
+    beep();
+    if (Notification.permission === 'granted') new Notification('番茄钟结束', {body: MODES[mode][1] + ' 时间到'});
+    mode = mode==='focus' ? (done%4===0 ? 'long' : 'short') : 'focus';
+    remain = DUR[mode];
+    document.querySelectorAll('.mode').forEach(function(b){ b.classList.toggle('ghost', b.getAttribute('data-m')!==mode); });
+    draw();
+  }
+  function tick(){
+    remain--;
+    if (remain <= 0) finish(); else draw();
+  }
+  $('start').addEventListener('click', function(){
+    if (timer) { clearInterval(timer); timer=null; this.textContent='继续'; }
+    else { timer=setInterval(tick,1000); this.textContent='暂停'; }
+    draw();
+  });
+  $('reset').addEventListener('click', function(){ clearInterval(timer); timer=null; remain=DUR[mode]; $('start').textContent='开始'; draw(); });
+  document.querySelectorAll('.mode').forEach(function(b){
+    b.addEventListener('click', function(){
+      clearInterval(timer); timer=null; mode=b.getAttribute('data-m'); remain=DUR[mode];
+      $('start').textContent='开始';
+      document.querySelectorAll('.mode').forEach(function(x){ x.classList.toggle('ghost', x!==b); });
+      draw();
+    });
+  });
+  $('notify').addEventListener('click', function(){
+    if (!('Notification' in window)) { alert('浏览器不支持桌面通知'); return; }
+    Notification.requestPermission().then(function(p){ TB.stats($('stats'), ['通知权限：' + p, '今日完成 ' + done + ' 个番茄']); });
+  });
+  draw();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

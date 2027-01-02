@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>录音与波形</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>录音与波形</h1><p>MediaRecorder 录音、实时频谱与本地回放</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn" id="start" type="button">开始录音</button>
+    <button class="btn ghost" id="stop" type="button" disabled>停止</button>
+    <span class="muted" id="status">需授权麦克风权限</span>
+  </div>
+  <canvas id="cv" width="760" height="140" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;"></canvas>
+</section>
+
+<section class="panel">
+  <strong style="font-size:14px;">录音列表</strong>
+  <div id="list" style="display:flex;flex-direction:column;gap:10px;margin-top:10px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d'), rec=null, chunks=[], stream=null, actx=null, analyser=null, raf=0, list=[];
+  function draw(){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#fff';
+    ctx.fillRect(0,0,cv.width,cv.height);
+    if (!analyser) return;
+    var data=new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(data);
+    var bw=cv.width/data.length*2, fg=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#2f6feb';
+    ctx.fillStyle=fg;
+    for(var i=0;i<data.length/2;i++){
+      var h=data[i]/255*cv.height*0.9;
+      ctx.fillRect(i*bw*2, cv.height-h, Math.max(1,bw*1.4), h);
+    }
+    raf=requestAnimationFrame(draw);
+  }
+  async function start(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { TB.status('status','浏览器不支持录音或需 https/localhost',true); return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
+    catch(e){ TB.status('status','麦克风授权失败：'+e.message,true); return; }
+    var type = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+    rec = new MediaRecorder(stream, type ? {mimeType:type} : undefined);
+    chunks=[];
+    rec.ondataavailable=function(e){ if(e.data.size) chunks.push(e.data); };
+    rec.onstop=function(){
+      var blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});
+      var url=URL.createObjectURL(blob);
+      list.unshift({url:url, time:new Date().toLocaleTimeString('zh-CN'), size:blob.size});
+      paint();
+      stream.getTracks().forEach(function(t){t.stop();});
+      cancelAnimationFrame(raf); actx && actx.close(); analyser=null;
+      TB.status('status','录音完成 · '+(blob.size/1024).toFixed(1)+' KB');
+    };
+    rec.start();
+    try {
+      actx=new (window.AudioContext||window.webkitAudioContext)();
+      analyser=actx.createAnalyser(); analyser.fftSize=256;
+      actx.createMediaStreamSource(stream).connect(analyser);
+      draw();
+    } catch(e) {}
+    $('start').disabled=true; $('stop').disabled=false;
+    TB.status('status','录音中...');
+  }
+  function paint(){
+    var box=$('list'); box.innerHTML='';
+    list.forEach(function(x,i){
+      var row=TB.el('div','panel'); row.style.cssText='margin:0;padding:10px 12px;';
+      var head=TB.el('div','row'); head.style.justifyContent='space-between';
+      head.appendChild(TB.el('strong','','录音 '+(list.length-i)+' · '+x.time+' · '+(x.size/1024).toFixed(1)+' KB'));
+      var dl=TB.el('a','','下载'); dl.className='btn ghost'; dl.style.fontSize='12px'; dl.style.padding='3px 10px';
+      dl.href=x.url; dl.download='recording-'+(list.length-i)+'.webm';
+      head.appendChild(dl); row.appendChild(head);
+      var audio=document.createElement('audio'); audio.controls=true; audio.src=x.url;
+      audio.style.cssText='width:100%;margin-top:8px;';
+      row.appendChild(audio); box.appendChild(row);
+    });
+  }
+  $('start').addEventListener('click', start);
+  $('stop').addEventListener('click', function(){ if(rec && rec.state==='recording') rec.stop(); $('start').disabled=false; $('stop').disabled=true; });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>哈希与签名</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>哈希与签名</h1><p>SHA-1 / SHA-256 / SHA-384 / SHA-512 与 HMAC · Web Crypto 本地计算</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <label class="muted" for="alg">算法</label>
+    <select id="alg" style="padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+      <option value="SHA-256">SHA-256</option><option value="SHA-1">SHA-1</option>
+      <option value="SHA-384">SHA-384</option><option value="SHA-512">SHA-512</option>
+    </select>
+    <label class="muted"><input type="checkbox" id="hmac"> 使用 HMAC</label>
+    <input id="key" placeholder="HMAC 密钥" style="flex:1;min-width:140px;padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;" disabled>
+  </div>
+  <div class="field"><label for="input">输入文本</label><textarea id="input" placeholder="输入要计算哈希的文本..." spellcheck="false"></textarea></div>
+  <div class="grid-2">
+    <div class="field"><label>HEX</label><textarea id="hex" readonly style="min-height:60px;"></textarea></div>
+    <div class="field"><label>Base64</label><textarea id="b64" readonly style="min-height:60px;"></textarea></div>
+  </div>
+  <div class="row"><button class="btn ghost" id="copy-hex" type="button">复制 HEX</button><span class="muted" id="status">就绪</span></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  function toHex(buf){ return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join(''); }
+  function toB64(buf){ var a = new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s); }
+  function run(){
+    if (!window.crypto || !crypto.subtle) { TB.status('status','Web Crypto 需要 https 或 localhost 安全上下文',true); return; }
+    var s = $('input').value, alg = $('alg').value, useHmac = $('hmac').checked;
+    if (!s) { $('hex').value = $('b64').value = ''; TB.status('status','就绪'); return; }
+    var data = new TextEncoder().encode(s);
+    var promise = useHmac
+      ? crypto.subtle.importKey('raw', new TextEncoder().encode($('key').value), {name:'HMAC', hash:alg}, false, ['sign'])
+          .then(function(k){ return crypto.subtle.sign('HMAC', k, data); })
+      : crypto.subtle.digest(alg, data);
+    promise.then(function(buf){
+      $('hex').value = toHex(buf);
+      $('b64').value = toB64(buf);
+      TB.status('status', (useHmac ? 'HMAC-' : '') + alg + ' · 输入 ' + data.length + ' 字节');
+    }).catch(function(e){ TB.status('status','计算失败：'+e.message,true); });
+  }
+  $('hmac').addEventListener('change', function(){ $('key').disabled = !this.checked; run(); });
+  ['alg','input','key'].forEach(function(id){ $(id).addEventListener('input', run); });
+  $('copy-hex').addEventListener('click', function(){ TB.copy($('hex').value, this); });
+  $('input').value = 'hello world';
+  run();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

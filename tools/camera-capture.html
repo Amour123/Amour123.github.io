@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>摄像头拍照</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>摄像头拍照</h1><p>getUserMedia 预览、拍照与 PNG 导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn" id="open" type="button">开启摄像头</button>
+    <button class="btn ghost" id="shot" type="button" disabled>拍照</button>
+    <button class="btn ghost" id="switch" type="button" disabled>切换前后置</button>
+    <button class="btn ghost" id="close" type="button" disabled>关闭</button>
+    <span class="muted" id="status">画面只在本地处理，不上传</span>
+  </div>
+  <div class="grid-2">
+    <div><span class="muted">实时预览</span><video id="vid" autoplay playsinline muted style="width:100%;margin-top:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"></video></div>
+    <div><span class="muted">最近照片</span><canvas id="cv" style="width:100%;margin-top:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"></canvas></div>
+  </div>
+  <div class="row" style="margin-top:12px;"><button class="btn ghost" id="save" type="button" disabled>下载照片 PNG</button><span class="muted" id="info"></span></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var stream=null, facing='user';
+  async function open(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { TB.status('status','需 https 或 localhost 且浏览器支持摄像头',true); return; }
+    stop();
+    try { stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false}); }
+    catch(e){ TB.status('status','摄像头授权失败：'+e.message,true); return; }
+    $('vid').srcObject=stream;
+    ['shot','switch','close'].forEach(function(id){ $(id).disabled=false; });
+    $('open').disabled=true;
+    TB.status('status','摄像头已开启');
+  }
+  function stop(){
+    if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
+    $('vid').srcObject=null;
+    ['shot','switch','close'].forEach(function(id){ $(id).disabled=true; });
+    $('open').disabled=false;
+  }
+  $('open').addEventListener('click', open);
+  $('close').addEventListener('click', function(){ stop(); TB.status('status','已关闭'); });
+  $('switch').addEventListener('click', function(){ facing=facing==='user'?'environment':'user'; open(); });
+  $('shot').addEventListener('click', function(){
+    var v=$('vid'), c=$('cv');
+    if(!v.videoWidth){ TB.status('status','画面尚未就绪',true); return; }
+    c.width=v.videoWidth; c.height=v.videoHeight;
+    var x=c.getContext('2d');
+    if (facing==='user') { x.translate(c.width,0); x.scale(-1,1); }
+    x.drawImage(v,0,0,c.width,c.height);
+    $('save').disabled=false;
+    $('info').textContent = c.width+'×'+c.height+' · '+new Date().toLocaleTimeString('zh-CN');
+    TB.status('status','已拍照');
+  });
+  $('save').addEventListener('click', function(){
+    $('cv').toBlob(function(b){ TB.download('photo.png', b); });
+  });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

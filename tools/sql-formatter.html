@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL 格式化</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>SQL 格式化</h1><p>关键词大写、结构化换行与缩进，保护字符串与注释</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <button class="btn" id="fmt" type="button">格式化</button>
+    <button class="btn ghost" id="min" type="button">压缩单行</button>
+    <button class="btn ghost" id="up" type="button">仅关键词大写</button>
+    <button class="btn ghost" id="copy" type="button">复制结果</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="input">SQL 输入</label><textarea id="input" spellcheck="false" style="min-height:260px;" placeholder="select id, name from users where status = 1 and age &gt; 18 order by id desc limit 10;"></textarea></div>
+    <div class="field"><label for="output">结果</label><textarea id="output" readonly spellcheck="false" style="min-height:260px;"></textarea></div>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var KW = 'SELECT|FROM|WHERE|AND|OR|NOT|IN|IS|NULL|LIKE|BETWEEN|AS|ASC|DESC|DISTINCT|JOIN|INNER|LEFT|RIGHT|FULL|CROSS|OUTER|ON|GROUP BY|ORDER BY|HAVING|LIMIT|OFFSET|UNION ALL|UNION|INSERT INTO|INSERT|VALUES|UPDATE|SET|DELETE|CREATE TABLE|CREATE INDEX|CREATE VIEW|CREATE|ALTER TABLE|ALTER|DROP TABLE|DROP|TRUNCATE|CASE|WHEN|THEN|ELSE|END|EXISTS|COUNT|SUM|AVG|MAX|MIN|IF|RETURNING|WITH|OVER|PARTITION BY';
+var KWS = new Set(KW.split('|'));
+var BREAK = new Set(['SELECT','FROM','WHERE','GROUP BY','ORDER BY','HAVING','LIMIT','OFFSET','UNION ALL','UNION','VALUES','SET','INSERT INTO','CREATE TABLE','ALTER TABLE','DROP TABLE','WITH','JOIN','INNER JOIN','LEFT JOIN','RIGHT JOIN','FULL JOIN','CROSS JOIN','LEFT OUTER JOIN','RIGHT OUTER JOIN']);
+function tokenize(src){
+  var out=[], i=0, n=src.length;
+  while(i<n){
+    var c=src[i];
+    if(/\s/.test(c)){ var s=i; while(i<n&&/\s/.test(src[i]))i++; out.push({t:'ws',v:src.slice(s,i)}); continue; }
+    if(c==='-'&&src[i+1]==='-'){ var s=i; while(i<n&&src[i]!=='\n')i++; out.push({t:'cm',v:src.slice(s,i)}); continue; }
+    if(c==='/'&&src[i+1]==='*'){ var s=i; i+=2; while(i<n&&!(src[i]==='*'&&src[i+1]==='/'))i++; i=Math.min(n,i+2); out.push({t:'cm',v:src.slice(s,i)}); continue; }
+    if(c==="'"||c==='"'||c==='`'){ var q=c,s=i;i++; while(i<n){ if(src[i]==='\\'){i+=2;continue;} if(src[i]===q){ if(src[i+1]===q){i+=2;continue;} i++; break;} i++; } out.push({t:'str',v:src.slice(s,i)}); continue; }
+    if(/[0-9]/.test(c)||(c==='.'&&/[0-9]/.test(src[i+1]||''))){ var s=i; while(i<n&&/[0-9.eE+-]/.test(src[i])){ if((src[i]==='+'||src[i]==='-')&&!/[eE]/.test(src[i-1]))break; i++; } out.push({t:'num',v:src.slice(s,i)}); continue; }
+    if(/[A-Za-z_]/.test(c)){ var s=i; while(i<n&&/[\w$]/.test(src[i]))i++; out.push({t:'word',v:src.slice(s,i)}); continue; }
+    out.push({t:'op',v:c}); i++;
+  }
+  return out;
+}
+function upperKeywords(tokens){
+  for(var i=0;i<tokens.length;i++){
+    if(tokens[i].t!=='word')continue;
+    var prev=tokens.slice(0,i).reverse().find(function(x){return x.t==='word'||x.t==='op';});
+    var prevTxt=prev?prev.v.toUpperCase():'';
+    var two=(prevTxt+' '+tokens[i].v.toUpperCase()).trim();
+    var three=i>1?(tokens[i-2].v+' '+prevTxt+' '+tokens[i].v.toUpperCase()).trim():'';
+    if(KWS.has(three)){ tokens[i-2].v=tokens[i-2].v.toUpperCase(); prev.v=prev.v.toUpperCase(); tokens[i].v=tokens[i].v.toUpperCase(); continue; }
+    if(KWS.has(two)){ if(prev)prev.v=prev.v.toUpperCase(); tokens[i].v=tokens[i].v.toUpperCase(); continue; }
+    if(KWS.has(tokens[i].v.toUpperCase()))tokens[i].v=tokens[i].v.toUpperCase();
+  }
+  return tokens;
+}
+var MULTI=['LEFT OUTER JOIN','RIGHT OUTER JOIN','GROUP BY','ORDER BY','PARTITION BY','LEFT JOIN','RIGHT JOIN','INNER JOIN','FULL JOIN','CROSS JOIN','UNION ALL','INSERT INTO','CREATE TABLE','ALTER TABLE','DROP TABLE'];
+function mergeMulti(toks){
+  for(var i=0;i<toks.length;i++){
+    if(toks[i].t!=='word')continue;
+    for(var k=0;k<MULTI.length;k++){
+      var parts=MULTI[k].split(' '), idx=i, ok=true;
+      for(var j=0;j<parts.length;j++){
+        if(j>0)while(idx<toks.length&&toks[idx].t==='ws')idx++;
+        if(idx>=toks.length||toks[idx].t!=='word'||toks[idx].v.toUpperCase()!==parts[j]){ok=false;break;}
+        idx++;
+      }
+      if(ok){ toks.splice(i,idx-i,{t:'word',v:MULTI[k]}); i--; break; }
+    }
+  }
+  return toks;
+}
+function tokens(src){ return upperKeywords(mergeMulti(tokenize(src))); }
+function format(src){
+  var toks=tokens(src), out='', indent=0, lineStart=true;
+  function push(txt){
+    if(!txt)return;
+    if(lineStart){ out+='  '.repeat(Math.max(0,indent)); lineStart=false; }
+    out+=txt;
+  }
+  for(var i=0;i<toks.length;i++){
+    var tk=toks[i], v=tk.v;
+    if(tk.t==='ws'){
+      if(v.indexOf('\n')!==-1){
+        if(out && !/\n$/.test(out) && !lineStart){ out=out.replace(/[ \t]+$/,'')+'\n'; lineStart=true; }
+      } else if(out && !/\n$/.test(out) && !/[ (]$/.test(out)) push(' ');
+      continue;
+    }
+    if(tk.t==='cm'){
+      if(!lineStart && !/\n$/.test(out)){ out=out.replace(/[ \t]+$/,'')+'\n'; lineStart=true; }
+      push(v); out=out.replace(/[ \t]+$/,'')+'\n'; lineStart=true; continue;
+    }
+    var up=v.toUpperCase();
+    if(BREAK.has(up) && !lineStart){
+      out=out.replace(/[ \t]+$/,'')+'\n'; lineStart=true;
+    }
+    if(up==='AND'||up==='OR'){ indent=Math.max(1,indent); if(!lineStart){out=out.replace(/[ \t]+$/,'')+'\n';lineStart=true;} }
+    else if(BREAK.has(up)){ indent=(up==='SELECT'||up==='INSERT INTO'||up==='UPDATE'||up==='CREATE TABLE'||up==='ALTER TABLE')?1:0; }
+    push(v);
+    if(tk.t==='op'&&v===','){ out=out.replace(/[ \t]+$/,'')+'\n'; lineStart=true; }
+    else if(tk.t==='op'&&v===';'){ indent=0; out=out.replace(/[ \t]+$/,'')+'\n'; lineStart=true; }
+    else if(tk.t==='op'&&v==='('){ indent++; }
+    else if(tk.t==='op'&&v===')'){ indent=Math.max(0,indent-1); }
+  }
+  return out.trim()+'\n';
+}
+function compact(src){
+  var toks=tokens(src), out='';
+  toks.forEach(function(t,i){
+    if(t.t==='ws'){ if(out&&out[out.length-1]!==' '&&!/^[;,)]/.test(t.v||''))out+=' '; return; }
+    if(t.t==='cm')return;
+    var prev=out[out.length-1];
+    if(/^[;,)]/.test(t.v)&&prev===' ')out=out.trimEnd();
+    out+=t.v;
+    var next=toks[i+1];
+    if(next&&next.t==='word'&&/^[A-Za-z_]/.test(t.v)&&/[A-Za-z_0-9]/.test(next.v[0]))out+=' ';
+    if(next&&next.t==='str'&&t.t==='word'&&/^(SELECT|FROM|WHERE|VALUES|SET|AS|AND|OR|IN|LIKE)$/.test(t.v.toUpperCase()))out+=' ';
+  });
+  return out.trim()+'\n';
+}
+$('fmt').onclick=function(){ try{ $('output').value=format($('input').value); TB.status('status','已格式化'); }catch(e){ TB.status('status','错误：'+e.message,true); } };
+$('min').onclick=function(){ try{ $('output').value=compact($('input').value); TB.status('status','已压缩'); }catch(e){ TB.status('status','错误：'+e.message,true); } };
+$('up').onclick=function(){ $('output').value=tokens($('input').value).map(function(t){return t.v;}).join(''); TB.status('status','关键词已大写'); };
+$('copy').onclick=function(){ TB.copy($('output').value,this); };
+$('input').value="select u.id, u.name, count(o.id) as orders\nfrom users u left join orders o on o.user_id = u.id\nwhere u.status = 1 and u.created_at >= '2026-01-01'\ngroup by u.id, u.name\nhaving count(o.id) > 0\norder by orders desc limit 20;";
+$('fmt').click();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

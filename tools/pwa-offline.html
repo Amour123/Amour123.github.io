@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>离线安装</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>离线安装</h1><p>Service Worker 缓存管理、PWA 安装入口与离线状态</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn" id="enable" type="button">启用离线缓存</button>
+    <button class="btn ghost" id="install" type="button" disabled>安装到桌面</button>
+    <button class="btn ghost" id="clear" type="button">清理缓存</button>
+    <button class="btn ghost" id="unreg" type="button">注销 SW</button>
+    <span class="tag" id="sw-state">检测中</span>
+  </div>
+  <div class="row" id="net"></div>
+  <p class="muted" style="margin:10px 0 0;">启用后，已访问过的目录与工具页会在本地缓存，断网仍可打开；新工具首次在线访问后自动加入缓存。需通过 localhost 或 https 访问。</p>
+</section>
+
+<section class="panel">
+  <strong style="font-size:14px;">缓存内容</strong>
+  <div id="cache-list" style="margin-top:10px;font-family:ui-monospace,monospace;font-size:12px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var deferred = null;
+  function net(){ TB.stats($('net'), ['网络：' + (navigator.onLine ? '在线' : '离线')]); }
+  function cacheList(){
+    var box = $('cache-list'); box.innerHTML = '';
+    if (!('caches' in window)) { box.appendChild(TB.el('div','muted','浏览器不支持 Cache API')); return; }
+    caches.keys().then(function(keys){
+      if (!keys.length) { box.appendChild(TB.el('div','muted','暂无缓存')); return; }
+      Promise.all(keys.map(function(k){ return caches.open(k).then(function(c){ return c.keys().then(function(r){ return {name:k, urls:r.map(function(x){return new URL(x.url).pathname;} )}; }); }); }))
+        .then(function(all){
+          all.forEach(function(g){
+            box.appendChild(TB.el('div','',g.name + ' (' + g.urls.length + ' 项)'));
+            var d = TB.el('div','muted', g.urls.join('  ·  '));
+            d.style.cssText='word-break:break-all;margin:4px 0 12px;';
+            box.appendChild(d);
+          });
+        });
+    });
+  }
+  function swState(){
+    if (!('serviceWorker' in navigator)) { $('sw-state').textContent = '不支持 SW'; return; }
+    navigator.serviceWorker.getRegistration().then(function(r){
+      $('sw-state').textContent = r ? '已启用 SW' : '未启用 SW';
+    });
+  }
+  $('enable').addEventListener('click', function(){
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('../sw.js', {scope:'../'}).then(function(){
+      swState(); setTimeout(cacheList, 800);
+      TB.stats($('net'), ['离线缓存已启用']);
+    }).catch(function(e){ TB.stats($('net'), ['注册失败：' + e.message]); });
+  });
+  $('clear').addEventListener('click', function(){
+    caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){return caches.delete(k);})); }).then(cacheList);
+  });
+  $('unreg').addEventListener('click', function(){
+    navigator.serviceWorker.getRegistration().then(function(r){ if(r) return r.unregister(); }).then(swState);
+  });
+  $('install').addEventListener('click', function(){ if (deferred) { deferred.prompt(); deferred = null; } });
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferred=e; $('install').disabled=false; });
+  window.addEventListener('online', net);
+  window.addEventListener('offline', net);
+  net(); swState(); cacheList();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

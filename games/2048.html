@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2048</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.g2048{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:var(--surface-alt);padding:10px;border-radius:12px;width:340px;max-width:100%;}
+.cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:26px;font-weight:700;font-family:ui-monospace,monospace;background:var(--surface);border:1px solid var(--border);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>2048</h1><p>方向键或触屏滑动合并数字，达到 2048 获胜</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;"><button class="btn" id="restart" type="button">重新开始</button><span class="muted" id="score"></span><span class="muted" id="msg"></span></div>
+  <div id="grid" class="g2048"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var grid, score, over, won;
+  var COLORS = {2:'var(--accent-soft)',4:'#dbeafe',8:'#fde68a',16:'#fed7aa',32:'#fca5a5',64:'#f87171',128:'#fbbf24',256:'#f59e0b',512:'#ea580c',1024:'#dc2626',2048:'#b91c1c'};
+  function empty(){ return Array.from({length:4},function(){return [0,0,0,0];}); }
+  function spawn(g){
+    var free=[]; for(var r=0;r<4;r++) for(var c=0;c<4;c++) if(!g[r][c]) free.push([r,c]);
+    if(!free.length) return;
+    var p=free[Math.floor(Math.random()*free.length)];
+    g[p[0]][p[1]]=Math.random()<0.9?2:4;
+  }
+  function mergeLine(line){
+    var a=line.filter(Boolean), out=[], gained=0;
+    for(var i=0;i<a.length;i++){
+      if(a[i]===a[i+1]){ var v=a[i]*2; out.push(v); gained+=v; i++; }
+      else out.push(a[i]);
+    }
+    while(out.length<4) out.push(0);
+    return {line:out,gained:gained};
+  }
+  function move(dir){
+    if(over) return;
+    var g=grid.map(function(r){return r.slice();}), gain=0;
+    for(var i=0;i<4;i++){
+      var line=[];
+      for(var j=0;j<4;j++){
+        if(dir==='left') line.push(g[i][j]);
+        else if(dir==='right') line.push(g[i][3-j]);
+        else if(dir==='up') line.push(g[j][i]);
+        else line.push(g[3-j][i]);
+      }
+      var res=mergeLine(line); gain+=res.gained;
+      for(var k=0;k<4;k++){
+        if(dir==='left') g[i][k]=res.line[k];
+        else if(dir==='right') g[i][3-k]=res.line[k];
+        else if(dir==='up') g[k][i]=res.line[k];
+        else g[3-k][i]=res.line[k];
+      }
+    }
+    var changed = JSON.stringify(g)!==JSON.stringify(grid);
+    if(changed){
+      grid=g; score+=gain; spawn(grid); draw();
+      if(!won && grid.some(function(r){return r.includes(2048);})) { won=true; document.getElementById('msg').textContent='达成 2048！可继续挑战'; }
+      if(!canMove()) { over=true; document.getElementById('msg').textContent='游戏结束，得分 '+score; }
+    }
+  }
+  function canMove(){
+    for(var r=0;r<4;r++) for(var c=0;c<4;c++){
+      if(!grid[r][c]) return true;
+      if(c<3 && grid[r][c]===grid[r][c+1]) return true;
+      if(r<3 && grid[r][c]===grid[r+1][c]) return true;
+    }
+    return false;
+  }
+  function draw(){
+    var box=document.getElementById('grid'); box.innerHTML='';
+    grid.forEach(function(row){ row.forEach(function(v){
+      var d=TB.el('div','cell',v||'');
+      if(v){ d.style.background=COLORS[v]||'#991b1b'; d.style.color=v>=8?'#fff':'var(--text)'; }
+      box.appendChild(d);
+    }); });
+    document.getElementById('score').textContent='得分 '+score+' · 最高 '+Math.max(score, +(localStorage.getItem('2048-best')||0));
+    localStorage.setItem('2048-best', Math.max(score, +(localStorage.getItem('2048-best')||0)));
+  }
+  function reset(){ grid=empty(); score=0; over=false; won=false; spawn(grid); spawn(grid); document.getElementById('msg').textContent=''; draw(); }
+  document.addEventListener('keydown', function(e){
+    var map={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',a:'left',d:'right',w:'up',s:'down'};
+    if(map[e.key]){ e.preventDefault(); move(map[e.key]); }
+  });
+  var sx=0,sy=0;
+  var box=document.getElementById('grid');
+  box.addEventListener('pointerdown', function(e){ sx=e.clientX; sy=e.clientY; });
+  box.addEventListener('pointerup', function(e){
+    var dx=e.clientX-sx, dy=e.clientY-sy;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<25) return;
+    move(Math.abs(dx)>Math.abs(dy) ? (dx>0?'right':'left') : (dy>0?'down':'up'));
+  });
+  document.getElementById('restart').addEventListener('click', reset);
+  reset();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

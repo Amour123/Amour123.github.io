@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鼠标光标特效组件</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .stage{position:relative;height:320px;border-radius:14px;border:1px solid var(--border);overflow:hidden;background:radial-gradient(500px 260px at 50% 0,color-mix(in srgb,var(--accent) 10%,transparent),var(--surface));display:grid;place-items:center;text-align:center;cursor:crosshair;}
+  canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+  .stage p{position:relative;z-index:1;color:var(--text-sub);font-size:13px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>鼠标光标特效组件</h1><p>光晕跟随、点击涟漪与粒子尾迹三种交互效果，附可直接复制的 JS 代码</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <label class="muted">效果 <select id="effect" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="glow">光晕跟随</option><option value="ripple" selected>点击涟漪</option><option value="trail">粒子尾迹</option></select></label>
+    <label class="muted">颜色 <input id="color" type="color" value="#2f6feb" style="width:48px;height:32px;padding:2px;"></label>
+    <button class="btn" id="copy" type="button">复制组件代码</button>
+    <span class="muted" id="status">在下方区域内移动或点击鼠标预览</span>
+  </div>
+  <div class="stage" id="stage"><canvas id="cv"></canvas><p>在下方区域移动鼠标 / 点击<br>预览当前光标特效</p></div>
+</section>
+<section class="panel"><div class="field"><label for="code">可复制代码</label><textarea id="code" readonly style="min-height:160px" spellcheck="false"></textarea></div></section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var stage=$('stage'), cv=$('cv'), g=cv.getContext('2d');
+  var mouse={x:-999,y:-999}, parts=[], ripples=[], raf=0;
+  function resize(){cv.width=stage.clientWidth;cv.height=stage.clientHeight;}
+  window.addEventListener('resize',resize);resize();
+  stage.addEventListener('mousemove',function(e){
+    var r=stage.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top;
+    if($('effect').value==='trail')for(var i=0;i<2;i++)parts.push({x:mouse.x,y:mouse.y,vx:(Math.random()-.5)*2,vy:(Math.random()-.5)*2,life:1,r:2+Math.random()*3});
+  });
+  stage.addEventListener('mouseleave',function(){mouse.x=mouse.y=-999;});
+  stage.addEventListener('click',function(e){
+    if($('effect').value!=='ripple')return;
+    var r=stage.getBoundingClientRect();ripples.push({x:e.clientX-r.left,y:e.clientY-r.top,r:0});
+  });
+  function frame(){
+    raf=requestAnimationFrame(frame);
+    g.clearRect(0,0,cv.width,cv.height);
+    var color=$('color').value, eff=$('effect').value;
+    if(eff==='glow'&&mouse.x>=0){
+      var grad=g.createRadialGradient(mouse.x,mouse.y,0,mouse.x,mouse.y,70);
+      grad.addColorStop(0,color+'55');grad.addColorStop(1,color+'00');
+      g.fillStyle=grad;g.beginPath();g.arc(mouse.x,mouse.y,70,0,Math.PI*2);g.fill();
+      g.fillStyle=color;g.beginPath();g.arc(mouse.x,mouse.y,4,0,Math.PI*2);g.fill();
+    }else if(eff==='ripple'){
+      for(var i=ripples.length-1;i>=0;i--){
+        var p=ripples[i];p.r+=3;
+        g.strokeStyle=color;g.globalAlpha=Math.max(0,1-p.r/110);g.lineWidth=2;
+        g.beginPath();g.arc(p.x,p.y,p.r,0,Math.PI*2);g.stroke();g.globalAlpha=1;
+        if(p.r>110)ripples.splice(i,1);
+      }
+    }else{
+      for(var j=parts.length-1;j>=0;j--){
+        var q=parts[j];q.x+=q.vx;q.y+=q.vy;q.life-=.025;
+        g.fillStyle=color;g.globalAlpha=Math.max(0,q.life);
+        g.beginPath();g.arc(q.x,q.y,q.r*q.life,0,Math.PI*2);g.fill();g.globalAlpha=1;
+        if(q.life<=0)parts.splice(j,1);
+      }
+    }
+  }
+  function code(){
+    var eff=$('effect').value, color=$('color').value;
+    return '<!-- HTML -->\n<div id="fx-zone" style="position:relative;overflow:hidden;">\n  <canvas id="fx-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>\n</div>\n\n<script>\n'+
+      '(function(){var z=document.getElementById("fx-zone"),c=document.getElementById("fx-canvas"),g=c.getContext("2d");\n'+
+      'function resize(){c.width=z.clientWidth;c.height=z.clientHeight;}window.addEventListener("resize",resize);resize();\n'+
+      (eff==='glow'?'var m={x:-999,y:-999};z.addEventListener("mousemove",function(e){var r=z.getBoundingClientRect();m.x=e.clientX-r.left;m.y=e.clientY-r.top;});z.addEventListener("mouseleave",function(){m.x=m.y=-999;});\nfunction tick(){requestAnimationFrame(tick);g.clearRect(0,0,c.width,c.height);if(m.x<0)return;var gr=g.createRadialGradient(m.x,m.y,0,m.x,m.y,70);gr.addColorStop(0,"'+color+'55");gr.addColorStop(1,"'+color+'00");g.fillStyle=gr;g.beginPath();g.arc(m.x,m.y,70,0,Math.PI*2);g.fill();}tick();':
+       eff==='ripple'?'var rs=[];z.addEventListener("click",function(e){var r=z.getBoundingClientRect();rs.push({x:e.clientX-r.left,y:e.clientY-r.top,r:0});});\nfunction tick(){requestAnimationFrame(tick);g.clearRect(0,0,c.width,c.height);for(var i=rs.length-1;i>=0;i--){rs[i].r+=3;g.strokeStyle="'+color+'";g.globalAlpha=Math.max(0,1-rs[i].r/110);g.lineWidth=2;g.beginPath();g.arc(rs[i].x,rs[i].y,rs[i].r,0,Math.PI*2);g.stroke();g.globalAlpha=1;if(rs[i].r>110)rs.splice(i,1);}}tick();':
+       'var ps=[];z.addEventListener("mousemove",function(e){var r=z.getBoundingClientRect();for(var i=0;i<2;i++)ps.push({x:e.clientX-r.left,y:e.clientY-r.top,vx:(Math.random()-.5)*2,vy:(Math.random()-.5)*2,life:1});});\nfunction tick(){requestAnimationFrame(tick);g.clearRect(0,0,c.width,c.height);for(var i=ps.length-1;i>=0;i--){var p=ps[i];p.x+=p.vx;p.y+=p.vy;p.life-=.025;g.fillStyle="'+color+'";g.globalAlpha=Math.max(0,p.life);g.beginPath();g.arc(p.x,p.y,3*p.life,0,Math.PI*2);g.fill();g.globalAlpha=1;if(p.life<=0)ps.splice(i,1);}}tick();')+
+      '\n})();\u003C/script>';
+  }
+  function refresh(){$('code').value=code();parts=[];ripples=[];TB.status('status','已切换效果，在上方区域试试');}
+  $('effect').addEventListener('change',refresh);
+  $('color').addEventListener('input',refresh);
+  $('copy').addEventListener('click',function(){TB.copy($('code').value,this);});
+  refresh();frame();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

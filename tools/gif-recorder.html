@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动图录制</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>动图录制</h1><p>Canvas 动画或屏幕录制导出 WebM 短片 · 无需外部库</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn" id="start-canvas" type="button">录制画布动画</button>
+    <button class="btn ghost" id="start-screen" type="button">录制屏幕/窗口</button>
+    <button class="btn ghost" id="stop" type="button" disabled>停止录制</button>
+    <span class="tag" id="state">未录制</span>
+    <span class="muted" id="status"></span>
+  </div>
+  <canvas id="cv" width="640" height="360" style="width:100%;max-width:640px;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;"></canvas>
+</section>
+
+<section class="panel">
+  <strong style="font-size:14px;">录制结果</strong>
+  <div id="result" style="margin-top:10px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d'), rec=null, chunks=[], anim=0, t=0;
+  function frame(){
+    t+=0.03;
+    var bg=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#fff';
+    var ac=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#2f6feb';
+    ctx.fillStyle=bg; ctx.fillRect(0,0,cv.width,cv.height);
+    for(var i=0;i<6;i++){
+      var a=t+i*Math.PI/3, x=cv.width/2+Math.cos(a)*130, y=cv.height/2+Math.sin(a)*80;
+      ctx.fillStyle=ac; ctx.globalAlpha=0.35+i*0.1;
+      ctx.beginPath(); ctx.arc(x,y,14+6*Math.sin(t*2+i),0,Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--text').trim()||'#111';
+    ctx.font='600 20px sans-serif'; ctx.textAlign='center';
+    ctx.fillText('Canvas 录制示例 · ' + new Date().toLocaleTimeString('zh-CN'), cv.width/2, cv.height/2+6);
+    anim=requestAnimationFrame(frame);
+  }
+  function stopAnim(){ cancelAnimationFrame(anim); anim=0; }
+  function begin(stream, label){
+    var type = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(function(x){ return MediaRecorder.isTypeSupported(x); }) || '';
+    chunks=[];
+    rec = new MediaRecorder(stream, type?{mimeType:type}:undefined);
+    rec.ondataavailable=function(e){ if(e.data.size) chunks.push(e.data); };
+    rec.onstop=function(){
+      stopAnim();
+      stream.getTracks().forEach(function(x){ x.stop(); });
+      var blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});
+      var url=URL.createObjectURL(blob);
+      var box=$('result'); box.innerHTML='';
+      var v=document.createElement('video'); v.controls=true; v.src=url;
+      v.style.cssText='width:100%;max-width:640px;border-radius:8px;background:var(--surface-alt);';
+      box.appendChild(v);
+      var row=TB.el('div','row'); row.style.marginTop='8px';
+      var dl=TB.el('a','','下载 WebM'); dl.className='btn'; dl.href=url; dl.download='recording.webm';
+      row.appendChild(dl); row.appendChild(TB.tag(label+' · '+(blob.size/1024).toFixed(1)+' KB'));
+      box.appendChild(row);
+      $('state').textContent='未录制'; $('state').style.cssText='padding:2px 8px;';
+      $('start-canvas').disabled=false; $('start-screen').disabled=false; $('stop').disabled=true;
+      TB.status('status','录制完成');
+    };
+    rec.start(200);
+    $('state').textContent='录制中 ' + label;
+    $('state').style.cssText='padding:2px 8px;background:var(--wip-bg);color:var(--wip-text);';
+    $('start-canvas').disabled=true; $('start-screen').disabled=true; $('stop').disabled=false;
+  }
+  $('start-canvas').addEventListener('click', function(){
+    if(!cv.captureStream){ TB.status('status','浏览器不支持 canvas.captureStream',true); return; }
+    stopAnim(); frame();
+    begin(cv.captureStream(30), '画布动画');
+  });
+  $('start-screen').addEventListener('click', async function(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { TB.status('status','需 https/localhost 且支持屏幕共享',true); return; }
+    try { var s = await navigator.mediaDevices.getDisplayMedia({video:true}); begin(s, '屏幕录制'); }
+    catch(e){ TB.status('status','已取消共享：'+e.message,true); }
+  });
+  $('stop').addEventListener('click', function(){ if(rec && rec.state==='recording') rec.stop(); });
+  frame();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

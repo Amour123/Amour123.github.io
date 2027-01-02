@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世界时钟</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>世界时钟</h1><p>多时区实时对照、时差与昼夜状态</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <input id="city" placeholder="城市名" style="width:140px;padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <input id="tz" placeholder="IANA 时区，如 Asia/Tokyo" style="flex:1;min-width:180px;padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <button class="btn" id="add" type="button">添加</button>
+    <button class="btn ghost" id="reset" type="button">恢复默认</button>
+  </div>
+  <div class="muted" id="local"></div>
+  <div id="grid" class="grid-2" style="margin-top:12px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var KEY = 'world-clock-cities';
+  var DEFAULT = [
+    {city:'本地', tz:Intl.DateTimeFormat().resolvedOptions().timeZone},
+    {city:'北京', tz:'Asia/Shanghai'}, {city:'东京', tz:'Asia/Tokyo'},
+    {city:'新加坡', tz:'Asia/Singapore'}, {city:'伦敦', tz:'Europe/London'},
+    {city:'纽约', tz:'America/New_York'}, {city:'洛杉矶', tz:'America/Los_Angeles'},
+    {city:'悉尼', tz:'Australia/Sydney'}
+  ];
+  function get(){ try { return JSON.parse(localStorage.getItem(KEY)) || DEFAULT; } catch(e){ return DEFAULT; } }
+  function save(a){ localStorage.setItem(KEY, JSON.stringify(a)); render(); }
+  function timeIn(tz, d){
+    try { return new Intl.DateTimeFormat('zh-CN',{timeZone:tz,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d); }
+    catch(e){ return '无效时区'; }
+  }
+  function hourIn(tz, d){
+    try { return Number(new Intl.DateTimeFormat('en-US',{timeZone:tz,hour:'numeric',hour12:false}).format(d)) % 24; }
+    catch(e){ return 0; }
+  }
+  function offsetMin(tz, d){
+    try {
+      var parts = new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(d);
+      var o = {}; parts.forEach(function(p){ o[p.type]=p.value; });
+      var asUTC = Date.UTC(+o.year, +o.month-1, +o.day, +o.hour%24, +o.minute, +o.second);
+      return Math.round((asUTC - Math.floor(d.getTime()/1000)*1000)/60000);
+    } catch(e){ return 0; }
+  }
+  function render(){
+    var d = new Date(), list = get();
+    $('local').textContent = '本地：' + d.toLocaleString('zh-CN') + ' · ' + Intl.DateTimeFormat().resolvedOptions().timeZone;
+    var localOff = -d.getTimezoneOffset();
+    var box = $('grid'); box.innerHTML = '';
+    list.forEach(function(x, i){
+      var t = timeIn(x.tz, d), h = hourIn(x.tz, d), off = offsetMin(x.tz, d);
+      var diff = Math.round((off - localOff)/60);
+      var card = TB.el('div','panel'); card.style.cssText='margin:0;padding:12px 14px;';
+      var head = TB.el('div','row'); head.style.justifyContent='space-between';
+      head.appendChild(TB.el('strong','', x.city));
+      var del = TB.btn('×', true); del.style.cssText='padding:0 7px;font-size:12px;';
+      del.addEventListener('click', function(){ save(get().filter(function(_,j){return j!==i;})); });
+      head.appendChild(del); card.appendChild(head);
+      card.appendChild(TB.el('code','', t));
+      var sub = TB.el('div','muted', x.tz + ' · UTC' + (off>=0?'+':'') + (off/60) + ' · 与本地 ' + (diff>=0?'+':'') + diff + 'h · ' + (h>=6&&h<18?'白天':'夜间'));
+      sub.style.marginTop = '4px';
+      card.appendChild(sub);
+      box.appendChild(card);
+    });
+  }
+  $('add').addEventListener('click', function(){
+    var c = $('city').value.trim() || $('tz').value.trim(), tz = $('tz').value.trim();
+    if (!tz) { TB.status('local','请输入 IANA 时区，如 Asia/Tokyo',true); return; }
+    try { new Intl.DateTimeFormat('en-US',{timeZone:tz}); } catch(e){ TB.status('local','无效时区：'+tz,true); return; }
+    save(get().concat([{city:c,tz:tz}]));
+    $('city').value=''; $('tz').value='';
+  });
+  $('reset').addEventListener('click', function(){ save(DEFAULT); });
+  render(); setInterval(render, 1000);
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

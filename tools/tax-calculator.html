@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>个税与复利</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>个税与复利</h1><p>工资累计预扣个税、年终奖单独计税与复利定投测算</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">工资个税（累计预扣法，2027 年税率表）</h2>
+  <div class="grid-2">
+    <div class="field"><label for="salary">月税前工资（元）</label><input id="salary" type="number" value="20000"></div>
+    <div class="field"><label for="social">每月五险一金（元）</label><input id="social" type="number" value="3000"></div>
+    <div class="field"><label for="extra">每月专项附加扣除（元）</label><input id="extra" type="number" value="2000"></div>
+    <div class="field"><label for="month">当前月份（1-12）</label><input id="month" type="number" value="6" min="1" max="12"></div>
+  </div>
+  <div class="row" id="tax-out"></div>
+  <p class="muted" style="margin:8px 0 0;">按累计收入减除 5000×月份、五险一金与专项附加扣除计算；假设全年收入稳定。</p>
+</section>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">年终奖计税对比</h2>
+  <div class="row">
+    <label class="muted">年终奖（元）</label><input id="bonus" type="number" value="60000" style="width:140px;padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <button class="btn" id="bonus-run" type="button">对比</button>
+  </div>
+  <div class="row" id="bonus-out" style="margin-top:10px;"></div>
+</section>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">复利与定投</h2>
+  <div class="grid-2">
+    <div class="field"><label for="init">初始本金（元）</label><input id="init" type="number" value="100000"></div>
+    <div class="field"><label for="monthly">每月定投（元）</label><input id="monthly" type="number" value="3000"></div>
+    <div class="field"><label for="apr">预期年化（%）</label><input id="apr" type="number" value="5" step="0.1"></div>
+    <div class="field"><label for="yrs">年数</label><input id="yrs" type="number" value="10"></div>
+  </div>
+  <div class="row" id="compound-out"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var BRACKETS = [
+    [36000,0.03,0], [144000,0.10,2520], [300000,0.20,16920],
+    [420000,0.25,31920], [660000,0.30,52920], [960000,0.35,85920],
+    [Infinity,0.45,181920]
+  ];
+  function tax(t){ for(var i=0;i<BRACKETS.length;i++) if(t<=BRACKETS[i][0]) return Math.max(0, t*BRACKETS[i][1]-BRACKETS[i][2]); return 0; }
+  function money(n){ return '¥' + n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function salary(){
+    var s=+ $('salary').value||0, so=+ $('social').value||0, ex=+ $('extra').value||0, m=Math.max(1,Math.min(12,+$('month').value||1));
+    var taxable = Math.max(0, (s - so - ex - 5000) * m);
+    var t = tax(taxable), prev = tax(Math.max(0,(s-so-ex-5000)*(m-1)));
+    TB.stats($('tax-out'), [
+      '本月应纳税所得额 ' + money(taxable/m),
+      '累计应纳税 ' + money(t),
+      '本月应扣个税 ' + money(Math.max(0, t-prev)),
+      '税后到手约 ' + money(s-so-Math.max(0,t-prev))
+    ]);
+  }
+  function bonus(){
+    var b = Math.max(0, +$('bonus').value||0);
+    var alone = tax(b);
+    var s=+$('salary').value||0, so=+$('social').value||0, ex=+$('extra').value||0;
+    var base = tax(Math.max(0, (s-so-ex-5000)*12 + b)) - tax(Math.max(0,(s-so-ex-5000)*12));
+    TB.stats($('bonus-out'), [
+      '单独计税 ' + money(alone),
+      '并入综合所得多缴 ' + money(base),
+      '推荐：' + (alone <= base ? '单独计税' : '并入综合所得'),
+      '可省 ' + money(Math.abs(alone-base))
+    ]);
+  }
+  function compound(){
+    var p=+$('init').value||0, m=+$('monthly').value||0, r=(+$('apr').value||0)/100/12, n=Math.round((+$('yrs').value||0)*12);
+    var fv = p * Math.pow(1+r,n) + (r ? m * (Math.pow(1+r,n)-1)/r : m*n);
+    var invested = p + m*n;
+    TB.stats($('compound-out'), ['期末总额 ' + money(fv), '累计投入 ' + money(invested), '累计收益 ' + money(fv-invested), '收益率 ' + (invested?((fv-invested)/invested*100).toFixed(1):'0') + '%']);
+  }
+  ['salary','social','extra','month'].forEach(function(id){ $(id).addEventListener('input', function(){ salary(); bonus(); }); });
+  ['bonus'].forEach(function(id){ $(id).addEventListener('input', bonus); });
+  $('bonus-run').addEventListener('click', bonus);
+  ['init','monthly','apr','yrs'].forEach(function(id){ $(id).addEventListener('input', compound); });
+  salary(); bonus(); compound();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

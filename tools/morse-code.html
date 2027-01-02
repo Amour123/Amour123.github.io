@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>摩斯电码</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .morse-out{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;line-height:1.9;}
+  .ref{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:10px;}
+  .ref div{padding:5px 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface-alt);font-size:11px;font-family:ui-monospace,monospace;display:flex;justify-content:space-between;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>摩斯电码</h1><p>文本与摩斯码互译，支持蜂鸣播放与码表速查</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="grid-2">
+    <div class="field"><label for="txt">文本</label><textarea id="txt" placeholder="输入英文、数字或标点">HELLO WORLD 2027</textarea></div>
+    <div class="field"><label for="code">摩斯码（字母空格分隔，词间 /）</label><textarea id="code" class="morse-out" placeholder=".... . .-.. .-.. --- / .-- --- .-. .-.. -.."></textarea></div>
+  </div>
+  <div class="row">
+    <button class="btn" id="toMorse" type="button">文本 → 摩斯码</button>
+    <button class="btn ghost" id="toText" type="button">摩斯码 → 文本</button>
+    <button class="btn ghost" id="play" type="button">▶ 播放蜂鸣</button>
+    <button class="btn ghost" id="stop" type="button">■ 停止</button>
+    <label class="muted" style="display:inline-flex;align-items:center;gap:6px;">速度 <input id="wpm" type="range" min="5" max="30" value="15" style="width:100px"> <span id="wpmv">15</span> WPM</label>
+    <button class="btn ghost" id="copy" type="button">复制</button>
+  </div>
+  <span class="muted" id="status" style="display:block;margin-top:10px;">仅支持拉丁字母、数字与常见标点；中文请先转拼音。</span>
+</section>
+<section class="panel">
+  <strong>国际摩斯码表</strong>
+  <div class="ref" id="ref"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var M = {
+    A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',
+    '0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',
+    '.':'.-.-.-',',':'--..--','?':'..--..',"'":'.----.','!':'-.-.--','/':'-..-.','(':'-.--.',')':'-.--.-','&':'.-...',':':'---...',';':'-.-.-.','=':'-...-','+':'.-.-.','-':'-....-','_':'..--.-','"':'.-..-.','$':'...-..-','@':'.--.-.'
+  };
+  var R = {}; Object.keys(M).forEach(function(k){R[M[k]]=k;});
+  var ref = $('ref');
+  Object.keys(M).forEach(function(k){var d=document.createElement('div');d.innerHTML='<b>'+k+'</b><span>'+M[k]+'</span>';ref.appendChild(d);});
+
+  $('toMorse').addEventListener('click',function(){
+    var out = $('txt').value.toUpperCase().trim().split(/\s+/).map(function(word){
+      return Array.from(word).map(function(ch){return M[ch]||'';}).filter(Boolean).join(' ');
+    }).filter(Boolean).join(' / ');
+    $('code').value = out;
+    TB.status('status','转换完成，共 '+out.length+' 个字符');
+  });
+  $('toText').addEventListener('click',function(){
+    var out = $('code').value.trim().split(/\s*\/\s*/).map(function(word){
+      return word.trim().split(/\s+/).map(function(c){return R[c]||'';}).join('');
+    }).join(' ');
+    $('txt').value = out;
+    TB.status('status','解码完成');
+  });
+  $('wpm').addEventListener('input',function(){$('wpmv').textContent=this.value;});
+  $('copy').addEventListener('click',function(){TB.copy($('code').value,this);});
+
+  var ctx = null, timers = [];
+  function stop(){timers.forEach(clearTimeout);timers=[];if(ctx){try{ctx.close();}catch(e){}ctx=null;}TB.status('status','已停止');}
+  $('stop').addEventListener('click',stop);
+  $('play').addEventListener('click',function(){
+    stop();
+    var code = $('code').value.trim() || $('txt').value.trim().toUpperCase().split(/\s+/).map(function(w){return Array.from(w).map(function(c){return M[c]||'';}).join(' ');}).join(' / ');
+    if(!code){TB.status('status','没有可播放的内容',true);return;}
+    var unit = 1200 / Number($('wpm').value);
+    try { ctx = new (window.AudioContext||window.webkitAudioContext)(); } catch(e){ TB.status('status','浏览器不支持 Web Audio',true); return; }
+    function beep(start,dur){
+      var o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='sine';o.frequency.value=620;
+      g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(.18,start+.005);
+      g.gain.setValueAtTime(.18,start+Math.max(.01,dur-.005));g.gain.linearRampToValueAtTime(0,start+dur);
+      o.connect(g);g.connect(ctx.destination);o.start(start);o.stop(start+dur);
+    }
+    var t = ctx.currentTime + .05;
+    Array.from(code).forEach(function(ch){
+      if(ch==='.'){beep(t,unit);t+=unit*2;}
+      else if(ch==='-'){beep(t,unit*3);t+=unit*4;}
+      else if(ch===' '){t+=unit*2;}
+      else if(ch==='/'){t+=unit*6;}
+    });
+    timers.push(setTimeout(stop, Math.ceil((t-ctx.currentTime)*1000)+100));
+    TB.status('status','播放中...');
+  });
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

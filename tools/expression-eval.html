@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安全表达式计算器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>安全表达式计算器</h1><p>手写递归下降解析器，不用 eval，支持函数与常量</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="expr">表达式（回车计算）</label><div class="row"><input id="expr" style="flex:1;" value="sqrt(144) + pow(2, 10) / 8 - sin(pi / 2) * 3" spellcheck="false"><button class="btn" id="calc" type="button">计算</button><button class="btn ghost" id="copy" type="button">复制结果</button></div></div>
+  <div style="margin-top:14px;padding:18px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);">
+    <div class="muted">结果</div>
+    <div id="result" style="font-size:28px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all;">—</div>
+    <div class="muted" id="status" style="margin-top:6px;"></div>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;flex-wrap:wrap;"><strong style="font-size:14px;">快捷输入</strong><span class="muted">支持 + - * / % ^、括号、pi、e、abs sqrt pow min max round floor ceil log log10 exp sin cos tan sign</span></div>
+  <div class="row" id="keys" style="flex-wrap:wrap;"></div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">计算历史</strong><button class="btn ghost" id="clear" type="button" style="margin-left:auto;">清空</button></div>
+  <div id="history" class="muted">暂无记录</div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var FN = {
+  abs:Math.abs, sqrt:Math.sqrt, cbrt:Math.cbrt, pow:Math.pow, min:Math.min, max:Math.max,
+  round:Math.round, floor:Math.floor, ceil:Math.ceil, log:Math.log, log10:Math.log10, log2:Math.log2,
+  exp:Math.exp, sin:Math.sin, cos:Math.cos, tan:Math.tan, asin:Math.asin, acos:Math.acos,
+  atan:Math.atan, sign:Math.sign, hypot:Math.hypot
+};
+var CONST = { pi:Math.PI, e:Math.E, tau:Math.PI*2 };
+function lex(s){
+  var t=[],i=0;
+  while(i<s.length){
+    var c=s[i];
+    if(/\s/.test(c)){i++;continue;}
+    if(/[0-9.]/.test(c)){
+      var m=/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+      if(!m)throw new Error('数字格式错误 @'+i);
+      t.push({k:'num',v:Number(m[0])}); i+=m[0].length; continue;
+    }
+    if(/[a-zA-Z_]/.test(c)){
+      var m=/^[a-zA-Z_]\w*/.exec(s.slice(i));
+      t.push({k:'id',v:m[0]}); i+=m[0].length; continue;
+    }
+    if('+-*/%^(),'.includes(c)){ t.push({k:c,v:c}); i++; continue; }
+    throw new Error('不支持的字符 "'+c+'"');
+  }
+  t.push({k:'eof',v:''});
+  return t;
+}
+var toks, pos=0;
+function peek(){ return toks[pos]; }
+function eat(k){ if(peek().k!==k)throw new Error('期望 "'+k+'"'); return toks[pos++]; }
+function parseExpr(){
+  var x=parseTerm();
+  while(peek().k==='+'||peek().k==='-'){
+    var op=toks[pos++].k, y=parseTerm();
+    x=op==='+'?x+y:x-y;
+  }
+  return x;
+}
+function parseTerm(){
+  var x=parseUnary();
+  while(peek().k==='*'||peek().k==='/'||peek().k==='%'){
+    var op=toks[pos++].k, y=parseUnary();
+    if((op==='/'||op==='%')&&y===0)throw new Error('除数不能为 0');
+    x=op==='*'?x*y:op==='/'?x/y:x%y;
+  }
+  return x;
+}
+function parseUnary(){
+  if(peek().k==='+'){pos++;return parseUnary();}
+  if(peek().k==='-'){pos++;return -parseUnary();}
+  return parsePower();
+}
+function parsePower(){
+  var x=parsePrimary();
+  if(peek().k==='^'){pos++;return Math.pow(x,parseUnary());}
+  return x;
+}
+function parsePrimary(){
+  var t=peek();
+  if(t.k==='num'){pos++;return t.v;}
+  if(t.k==='('){pos++;var x=parseExpr();eat(')');return x;}
+  if(t.k==='id'){
+    pos++;
+    var name=t.v.toLowerCase();
+    if(peek().k==='('){
+      pos++; var args=[];
+      if(peek().k!==')'){ args.push(parseExpr()); while(peek().k===','){pos++;args.push(parseExpr());} }
+      eat(')');
+      if(!FN[name])throw new Error('未知函数 '+name);
+      return FN[name].apply(null,args);
+    }
+    if(Object.prototype.hasOwnProperty.call(CONST,name))return CONST[name];
+    throw new Error('未知标识符 '+name);
+  }
+  throw new Error('语法错误：意外的 "'+(t.v||'结尾')+'"');
+}
+function evaluate(s){
+  if(!s.trim())throw new Error('请输入表达式');
+  toks=lex(s); pos=0;
+  var v=parseExpr();
+  if(peek().k!=='eof')throw new Error('意外的 "'+peek().v+'"');
+  if(!isFinite(v))throw new Error('结果不是有限数值');
+  return v;
+}
+function fmtNum(n){
+  if(Object.is(n,-0))return '0';
+  if(Math.abs(n)>=1e15||(Math.abs(n)>0&&Math.abs(n)<1e-7))return n.toExponential(10).replace(/\.?0+e/,'e');
+  return String(Number(n.toPrecision(14)));
+}
+var history=[];
+function calc(){
+  var s=$('expr').value;
+  try{
+    var v=evaluate(s), out=fmtNum(v);
+    $('result').textContent=out;
+    TB.status('status','计算成功');
+    history.unshift({expr:s,val:out});
+    if(history.length>20)history.pop();
+    renderHistory();
+  }catch(e){ TB.status('status','错误：'+e.message,true); }
+}
+function renderHistory(){
+  var box=$('history'); box.innerHTML='';
+  if(!history.length){ box.textContent='暂无记录'; return; }
+  history.forEach(function(h){
+    var d=TB.el('div','',h.expr+' = '+h.val);
+    d.style.cssText='padding:6px 8px;border-bottom:1px solid var(--border);cursor:pointer;font-family:ui-monospace,monospace;font-size:12px;';
+    d.onclick=function(){ $('expr').value=h.expr; };
+    box.appendChild(d);
+  });
+}
+['pi','e','sqrt(2)','log(100)','(1+0.08)^10','max(3, 9, 5)','2^10'].forEach(function(k){
+  var b=TB.btn(k,true); b.onclick=function(){ $('expr').value=k; calc(); }; $('keys').appendChild(b);
+});
+$('calc').onclick=calc;
+$('copy').onclick=function(){ TB.copy($('result').textContent==='—'?'':$('result').textContent,this); };
+$('clear').onclick=function(){ history=[]; renderHistory(); };
+$('expr').addEventListener('keydown',function(e){ if(e.key==='Enter')calc(); });
+calc();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

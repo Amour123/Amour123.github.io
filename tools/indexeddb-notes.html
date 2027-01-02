@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IndexedDB 本地库</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>IndexedDB 本地库</h1><p>结构化笔记存取、搜索、备份与容量统计 · 数据只在本机</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <input id="title" placeholder="标题" style="flex:1;min-width:160px;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <button class="btn" id="save" type="button">保存记录</button>
+    <button class="btn ghost" id="export" type="button">导出 JSON</button>
+    <button class="btn ghost" id="clear" type="button">清空库</button>
+  </div>
+  <div class="field"><textarea id="body" placeholder="内容..." style="min-height:100px;"></textarea></div>
+  <div class="row" id="usage"></div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><input id="kw" placeholder="搜索标题或内容" style="flex:1;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"><span class="muted" id="count"></span></div>
+  <div id="list" style="display:flex;flex-direction:column;gap:8px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var db;
+  function open(){
+    return new Promise(function(res, rej){
+      var req = indexedDB.open('site-notes', 1);
+      req.onupgradeneeded = function(){ req.result.createObjectStore('notes', {keyPath:'id', autoIncrement:true}); };
+      req.onsuccess = function(){ db = req.result; res(db); };
+      req.onerror = function(){ rej(req.error); };
+    });
+  }
+  function tx(mode, fn){
+    return new Promise(function(res, rej){
+      var t = db.transaction('notes', mode), r = fn(t.objectStore('notes'));
+      t.oncomplete = function(){ res(r ? r.result : null); };
+      t.onerror = function(){ rej(t.error); };
+    });
+  }
+  function render(){
+    var kw = $('kw').value.toLowerCase();
+    tx('readonly', function(s){ return s.getAll(); }).then(function(all){
+      all = (all||[]).reverse().filter(function(x){ return !kw || (x.title+' '+x.body).toLowerCase().includes(kw); });
+      $('count').textContent = all.length + ' 条记录';
+      var box = $('list'); box.innerHTML = '';
+      all.forEach(function(x){
+        var row = TB.el('div','panel'); row.style.cssText='padding:10px 12px;margin:0;';
+        var head = TB.el('div','row');
+        head.style.justifyContent = 'space-between';
+        head.appendChild(TB.el('strong','', x.title || '(无标题)'));
+        var del = TB.btn('删除', true); del.style.fontSize='11px'; del.style.padding='2px 8px';
+        del.addEventListener('click', function(){ tx('readwrite', function(s){ return s.delete(x.id); }).then(render); });
+        head.appendChild(del);
+        row.appendChild(head);
+        row.appendChild(TB.el('div','muted', new Date(x.time).toLocaleString('zh-CN')));
+        row.appendChild(TB.el('div','', x.body));
+        box.appendChild(row);
+      });
+    });
+    if (navigator.storage && navigator.storage.estimate) {
+      navigator.storage.estimate().then(function(e){
+        TB.stats($('usage'), ['已用 ' + fmt(e.usage||0), '配额 ' + fmt(e.quota||0)]);
+      });
+    }
+  }
+  function fmt(n){ return n<1024 ? n+' B' : n<1048576 ? (n/1024).toFixed(1)+' KB' : (n/1048576).toFixed(1)+' MB'; }
+  $('save').addEventListener('click', function(){
+    var body = $('body').value.trim();
+    if (!body && !$('title').value.trim()) return;
+    tx('readwrite', function(s){ return s.add({title:$('title').value.trim(), body:body, time:Date.now()}); }).then(function(){
+      $('title').value=''; $('body').value=''; render();
+    });
+  });
+  $('export').addEventListener('click', function(){
+    tx('readonly', function(s){ return s.getAll(); }).then(function(all){
+      TB.download('notes-backup.json', new Blob([JSON.stringify(all,null,2)], {type:'application/json'}));
+    });
+  });
+  $('clear').addEventListener('click', function(){
+    if (!confirm('确认清空全部本地记录？')) return;
+    tx('readwrite', function(s){ return s.clear(); }).then(render);
+  });
+  $('kw').addEventListener('input', render);
+  open().then(render).catch(function(e){ TB.status('usage','IndexedDB 打开失败：'+e.message,true); });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

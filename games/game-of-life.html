@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>康威生命游戏</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>康威生命游戏</h1><p>B3/S23 规则 · 点击画布绘制细胞或使用预设图案</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <button class="btn" id="play" type="button">开始</button>
+    <button class="btn ghost" id="step" type="button">单步</button>
+    <button class="btn ghost" id="random" type="button">随机</button>
+    <button class="btn ghost" id="clear" type="button">清空</button>
+    <select id="preset" style="padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"><option value="">预设图案</option><option value="glider">滑翔机</option><option value="pulsar">脉冲星</option><option value="gun">高斯帕滑翔机枪</option></select>
+    <label class="muted">代 <input id="speed" type="range" min="40" max="500" value="160" style="width:90px;accent-color:var(--accent);"></label>
+    <span class="muted" id="info"></span>
+  </div>
+  <canvas id="cv" width="600" height="360" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;cursor:crosshair;"></canvas>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d'), C=60, R=36, S=10;
+  var a=new Uint8Array(C*R), b=new Uint8Array(C*R), gen=0, timer=null;
+  function col(n,d){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||d; }
+  function idx(r,c){ return r*C+c; }
+  function count(arr,r,c){
+    var n=0; for(var dr=-1;dr<=1;dr++) for(var dc=-1;dc<=1;dc++){
+      if(!dr&&!dc) continue;
+      var rr=(r+dr+R)%R, cc=(c+dc+C)%C;
+      n+=arr[idx(rr,cc)];
+    }
+    return n;
+  }
+  function step(){
+    for(var r=0;r<R;r++) for(var c=0;c<C;c++){
+      var n=count(a,r,c), k=idx(r,c);
+      b[k] = a[k] ? (n===2||n===3?1:0) : (n===3?1:0);
+    }
+    var t=a; a=b; b=t; gen++; draw();
+  }
+  function draw(){
+    ctx.fillStyle=col('--bg','#fff'); ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.fillStyle=col('--accent','#2f6feb');
+    for(var r=0;r<R;r++) for(var c=0;c<C;c++) if(a[idx(r,c)]) ctx.fillRect(c*S+1,r*S+1,S-2,S-2);
+    ctx.strokeStyle=col('--border','#ddd'); ctx.lineWidth=0.4;
+    for(var i=0;i<=C;i++){ctx.beginPath();ctx.moveTo(i*S,0);ctx.lineTo(i*S,cv.height);ctx.stroke();}
+    for(var j=0;j<=R;j++){ctx.beginPath();ctx.moveTo(0,j*S);ctx.lineTo(cv.width,j*S);ctx.stroke();}
+    $('info').textContent='第 '+gen+' 代 · 存活 '+a.reduce(function(x,y){return x+y;},0);
+  }
+  function set(pts, ox, oy){ pts.forEach(function(p){ if(p[1]+oy>=0&&p[1]+oy<R&&p[0]+ox>=0&&p[0]+ox<C) a[idx(p[1]+oy,p[0]+ox)]=1; }); draw(); }
+  var PRESETS = {
+    glider:[[1,0],[2,1],[0,2],[1,2],[2,2]],
+    pulsar:[[2,0],[3,0],[4,0],[8,0],[9,0],[10,0],[0,2],[5,2],[7,2],[12,2],[0,3],[5,3],[7,3],[12,3],[0,4],[5,4],[7,4],[12,4],[2,5],[3,5],[4,5],[8,5],[9,5],[10,5],[2,7],[3,7],[4,7],[8,7],[9,7],[10,7],[0,8],[5,8],[7,8],[12,8],[0,9],[5,9],[7,9],[12,9],[0,10],[5,10],[7,10],[12,10],[2,12],[3,12],[4,12],[8,12],[9,12],[10,12]],
+    gun:[[0,4],[1,4],[0,5],[1,5],[10,4],[10,5],[10,6],[11,3],[11,7],[12,2],[12,8],[13,2],[13,8],[14,5],[15,3],[15,7],[16,4],[16,5],[16,6],[17,5],[20,2],[20,3],[20,4],[21,2],[21,3],[21,4],[22,1],[22,5],[24,0],[24,1],[24,5],[24,6],[34,2],[34,3],[35,2],[35,3]]
+  };
+  function toggle(){
+    clearInterval(timer); timer=null; $('play').textContent='开始';
+    return true;
+  }
+  $('play').addEventListener('click', function(){
+    if(timer){ toggle(); return; }
+    this.textContent='暂停'; timer=setInterval(step, +$('speed').value);
+  });
+  $('speed').addEventListener('input', function(){ if(timer){ toggle(); timer=setInterval(step, +this.value); $('play').textContent='暂停'; } });
+  $('step').addEventListener('click', function(){ toggle(); step(); });
+  $('random').addEventListener('click', function(){ toggle(); a.forEach(function(_,i){a[i]=Math.random()<0.25?1:0;}); gen=0; draw(); });
+  $('clear').addEventListener('click', function(){ toggle(); a.fill(0); gen=0; draw(); });
+  $('preset').addEventListener('change', function(){ toggle(); a.fill(0); gen=0; if(this.value) set(PRESETS[this.value], 10, 8); else draw(); });
+  var drawing=false;
+  function paint(e){
+    var r=cv.getBoundingClientRect(), c=Math.floor((e.clientX-r.left)*cv.width/r.width/S), y=Math.floor((e.clientY-r.top)*cv.height/r.height/S);
+    if(c>=0&&c<C&&y>=0&&y<R) a[idx(y,c)] = drawing ? 1 : 0;
+    draw();
+  }
+  cv.addEventListener('pointerdown', function(e){ drawing=e.button!==2; paint(e); });
+  cv.addEventListener('pointermove', function(e){ if(e.buttons) paint(e); });
+  cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  set(PRESETS.glider, 5, 5); set(PRESETS.glider, 40, 20);
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

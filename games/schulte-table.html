@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>舒尔特方格</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .grid{display:grid;gap:6px;width:min(400px,88vw);margin:16px auto;padding:8px;border-radius:14px;background:var(--surface-alt);border:1px solid var(--border);}
+  .cell{aspect-ratio:1;border-radius:9px;border:1px solid var(--border);background:var(--surface);font-size:20px;font-weight:700;cursor:pointer;transition:.12s;}
+  .cell:hover:not(:disabled){border-color:var(--accent);transform:translateY(-1px);}
+  .cell.done{background:color-mix(in srgb,var(--ok-bg) 75%,var(--surface));color:var(--ok-text);opacity:.55;}
+  .cell:disabled{cursor:default;}
+  .stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;}
+  .stats div{padding:8px 14px;border-radius:9px;background:var(--surface-alt);font-size:12px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>舒尔特方格</h1><p>按 1→N 顺序快速点击方格，训练注意力、视觉搜索与反应速度</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="justify-content:center;">
+    <select id="size" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="3">3×3</option><option value="4">4×4</option><option value="5" selected>5×5 标准</option><option value="6">6×6</option><option value="7">7×7</option></select>
+    <button class="btn" id="restart" type="button">重新开始</button>
+    <span class="muted" id="status">从 1 开始按顺序点击</span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="stats" id="stats"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var n=5, next=1, start=0, history=JSON.parse(localStorage.getItem('schulte-records')||'{}');
+  function draw(){
+    var nums=Array.from({length:n*n},function(_,i){return i+1;});
+    for(var i=nums.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=nums[i];nums[i]=nums[j];nums[j]=t;}
+    var g=$('grid');g.style.gridTemplateColumns='repeat('+n+',1fr)';g.innerHTML='';
+    nums.forEach(function(v){
+      var c=document.createElement('button');c.type='button';c.className='cell';c.textContent=v;c.dataset.v=String(v);
+      c.addEventListener('click',function(){click(c,v);});
+      g.appendChild(c);
+    });
+    next=1;start=0;
+    $('status').textContent='从 1 开始按顺序点击';
+    updateStats();
+  }
+  function click(c,v){
+    if(v!==next)return;
+    if(!start)start=performance.now();
+    c.classList.add('done');c.disabled=true;next++;
+    if(next>n*n){
+      var sec=(performance.now()-start)/1000;
+      var key=n+'x'+n;
+      if(!history[key]||sec<history[key])history[key]=Number(sec.toFixed(2));
+      try{localStorage.setItem('schulte-records',JSON.stringify(history));}catch(e){}
+      $('status').textContent='🎉 完成！用时 '+sec.toFixed(2)+' 秒 · 平均每个 '+(sec/(n*n)).toFixed(2)+' 秒';
+      updateStats();
+    }else $('status').textContent='下一个：'+next;
+  }
+  function updateStats(){
+    var keys=Object.keys(history).sort();
+    $('stats').innerHTML=keys.length?keys.map(function(k){return '<div>'+k+' 最佳 <b>'+history[k]+'s</b></div>';}).join(''):'<div class="muted">完成后记录各尺寸最佳成绩</div>';
+  }
+  $('size').addEventListener('change',function(){n=Number(this.value);draw();});
+  $('restart').addEventListener('click',draw);
+  draw();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地音频效果处理</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .drop{padding:20px;border:1.5px dashed var(--border);border-radius:12px;text-align:center;color:var(--text-sub);cursor:pointer;}
+  .grid-2{grid-template-columns:1fr 1fr;}
+  canvas{width:100%;height:70px;border:1px solid var(--border);border-radius:8px;background:var(--bg);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>本地音频效果处理</h1><p>变速、音量增益、淡入淡出、反转与导出 WAV，全程离线 Web Audio 运算</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="drop" id="drop">点击选择或拖入音频文件（MP3 / WAV / OGG / M4A）</div>
+  <input id="file" type="file" accept="audio/*" hidden>
+  <div class="grid-2" style="margin-top:14px;">
+    <div class="field"><label>播放速度 <span id="sv">1.00×</span></label><input id="speed" type="range" min="50" max="200" value="100"></div>
+    <div class="field"><label>音量增益 <span id="gv">100%</span></label><input id="gain" type="range" min="0" max="250" value="100"></div>
+    <div class="field"><label>淡入（秒）</label><input id="fadein" type="number" min="0" max="30" value="0" step="0.1"></div>
+    <div class="field"><label>淡出（秒）</label><input id="fadeout" type="number" min="0" max="30" value="0" step="0.1"></div>
+  </div>
+  <div class="row">
+    <label class="muted"><input id="reverse" type="checkbox"> 反转音频</label>
+    <label class="muted"><input id="normalize" type="checkbox"> 峰值归一化</label>
+    <button class="btn" id="apply" type="button">处理</button>
+    <button class="btn ghost" id="play" type="button">▶ 试听结果</button>
+    <button class="btn ghost" id="dl" type="button">下载 WAV</button>
+    <span class="muted" id="status">等待音频</span>
+  </div>
+  <div class="grid-2" style="margin-top:14px;">
+    <div><div class="muted" style="margin-bottom:5px;">原始波形</div><canvas id="c1"></canvas></div>
+    <div><div class="muted" style="margin-bottom:5px;">处理后波形</div><canvas id="c2"></canvas></div>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var audioBuf=null, resultBuf=null, name='audio';
+  function drawWave(canvas,buf){
+    var g=canvas.getContext('2d'),w=canvas.width=canvas.clientWidth,h=canvas.height=canvas.clientHeight;
+    var st=getComputedStyle(document.documentElement);
+    g.fillStyle=st.getPropertyValue('--bg').trim();g.fillRect(0,0,w,h);
+    if(!buf){g.strokeStyle=st.getPropertyValue('--border').trim();g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();return;}
+    var d=buf.getChannelData(0), step=Math.max(1,Math.floor(d.length/w));
+    g.strokeStyle=st.getPropertyValue('--accent').trim();g.lineWidth=1;g.beginPath();
+    for(var x=0;x<w;x++){
+      var peak=0,start=x*step;
+      for(var j=0;j<step&&start+j<d.length;j++)peak=Math.max(peak,Math.abs(d[start+j]));
+      var len=peak*h*.46;
+      g.moveTo(x,h/2-len);g.lineTo(x,h/2+len);
+    }
+    g.stroke();
+  }
+  function encodeWav(buf){
+    var ch=buf.numberOfChannels,sr=buf.sampleRate,len=buf.length;
+    var out=new ArrayBuffer(44+len*ch*2),v=new DataView(out);
+    function str(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));}
+    str(0,'RIFF');v.setUint32(4,36+len*ch*2,true);str(8,'WAVE');str(12,'fmt ');
+    v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
+    v.setUint32(24,sr,true);v.setUint32(28,sr*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);
+    str(36,'data');v.setUint32(40,len*ch*2,true);
+    var data=[];for(var c=0;c<ch;c++)data.push(buf.getChannelData(c));
+    var o=44;
+    for(var i=0;i<len;i++)for(var c2=0;c2<ch;c2++){
+      var s=Math.max(-1,Math.min(1,data[c2][i]));
+      v.setInt16(o,s<0?s*0x8000:s*0x7FFF,true);o+=2;
+    }
+    return new Blob([out],{type:'audio/wav'});
+  }
+  $('file').addEventListener('change',function(){var f=this.files[0];if(f)load(f);});
+  $('drop').addEventListener('click',function(){$('file').click();});
+  $('drop').addEventListener('dragover',function(e){e.preventDefault();this.style.borderColor='var(--accent)';});
+  $('drop').addEventListener('dragleave',function(){this.style.borderColor='';});
+  $('drop').addEventListener('drop',function(e){e.preventDefault();this.style.borderColor='';if(e.dataTransfer.files[0])load(e.dataTransfer.files[0]);});
+  function load(f){
+    name=f.name.replace(/\.[^.]+$/,'');
+    f.arrayBuffer().then(function(ab){
+      var C=window.AudioContext||window.webkitAudioContext;
+      var ctx=new C();
+      return ctx.decodeAudioData(ab).then(function(b){ctx.close();audioBuf=b;drawWave($('c1'),b);drawWave($('c2'),null);TB.status('status',f.name+' · '+b.duration.toFixed(2)+'s · '+b.sampleRate+'Hz');});
+    }).catch(function(){TB.status('status','音频解码失败',true);});
+  }
+  ['speed','gain','fadein','fadeout'].forEach(function(k){$(k).addEventListener('input',function(){
+    $('sv').textContent=(Number($('speed').value)/100).toFixed(2)+'×';
+    $('gv').textContent=$('gain').value+'%';
+  });});
+  $('apply').addEventListener('click',function(){
+    if(!audioBuf){TB.status('status','请先选择音频',true);return;}
+    var C=window.AudioContext||window.webkitAudioContext, ctx=new C();
+    var speed=Number($('speed').value)/100, gainVal=Number($('gain').value)/100;
+    var fi=Number($('fadein').value)||0, fo=Number($('fadeout').value)||0;
+    var dur=audioBuf.duration/speed, len=Math.ceil(dur*audioBuf.sampleRate);
+    var offline=new OfflineAudioContext(audioBuf.numberOfChannels,len,audioBuf.sampleRate);
+    var src=offline.createBufferSource();src.buffer=audioBuf;src.playbackRate.value=speed;
+    var g=offline.createGain();
+    g.gain.setValueAtTime(gainVal,0);
+    if(fi>0){g.gain.setValueAtTime(0,0);g.gain.linearRampToValueAtTime(gainVal,Math.min(fi,dur));}
+    if(fo>0){g.gain.setValueAtTime(gainVal,Math.max(0,dur-fo));g.gain.linearRampToValueAtTime(0,dur);}
+    src.connect(g);g.connect(offline.destination);src.start(0);
+    offline.startRendering().then(function(b){
+      if($('normalize').checked||$('reverse').checked){
+        var out=offline.createBuffer(b.numberOfChannels,b.length,b.sampleRate);
+        var peak=0;
+        for(var c=0;c<b.numberOfChannels;c++){
+          var d=b.getChannelData(c),o=out.getChannelData(c);
+          for(var i=0;i<d.length;i++){var v=d[i];peak=Math.max(peak,Math.abs(v));o[i]=$('reverse').checked?d[d.length-1-i]:v;}
+        }
+        if($('normalize').checked&&peak>0){var k=.95/peak;for(var c2=0;c2<out.numberOfChannels;c2++){var dd=out.getChannelData(c2);for(var j=0;j<dd.length;j++)dd[j]*=k;}}
+        b=out;
+      }
+      resultBuf=b;drawWave($('c2'),b);
+      TB.status('status','处理完成 · 时长 '+b.duration.toFixed(2)+'s');
+      ctx.close();
+    }).catch(function(e){TB.status('status','处理失败：'+e.message,true);ctx.close();});
+  });
+  var player=null;
+  $('play').addEventListener('click',function(){
+    if(!resultBuf){TB.status('status','请先处理',true);return;}
+    if(player){player.stop();player=null;}
+    var ctx=new (window.AudioContext||window.webkitAudioContext)();
+    var s=ctx.createBufferSource();s.buffer=resultBuf;s.connect(ctx.destination);s.start();
+    player={stop:function(){try{s.stop();}catch(e){}ctx.close();}};
+    s.onended=function(){player=null;ctx.close();};
+  });
+  $('dl').addEventListener('click',function(){
+    if(!resultBuf){TB.status('status','请先处理',true);return;}
+    TB.download(name+'-edited.wav',encodeWav(resultBuf));
+  });
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

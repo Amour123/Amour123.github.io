@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excel / CSV 转换工作台</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.tabs{display:flex;gap:6px;margin-bottom:12px;}
+.view{display:none;}.view.on{display:block;}
+#grid{overflow:auto;max-height:52vh;border:1px solid var(--border);border-radius:8px;}
+table{border-collapse:collapse;width:100%;font-size:12px;}
+th,td{border:1px solid var(--border);padding:5px 9px;text-align:left;white-space:nowrap;}
+th{background:var(--surface-alt);position:sticky;top:0;}
+.drop{border:1.5px dashed var(--border);border-radius:10px;padding:28px;text-align:center;color:var(--text-sub);font-size:13px;background:var(--surface-alt);cursor:pointer;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Excel / CSV 转换工作台</h1><p>SheetJS 本地解析 .xlsx/.xls/.csv，工作表浏览与 JSON / CSV / XLSX 互转</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="tabs" id="tabs">
+    <button class="btn" data-v="read" type="button">读取文件</button>
+    <button class="btn ghost" data-v="make" type="button">文本生成 Excel</button>
+  </div>
+  <div class="view on" id="view-read">
+    <div class="drop" id="drop">点击选择或拖入 .xlsx / .xls / .csv 文件（全部在本地解析）</div>
+    <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
+    <div class="row" style="margin:12px 0;flex-wrap:wrap;">
+      <select id="sheet" style="width:auto;"></select>
+      <button class="btn ghost" id="tojson" type="button">导出当前表 JSON</button>
+      <button class="btn ghost" id="tocsv" type="button">导出当前表 CSV</button>
+      <button class="btn ghost" id="toxlsx" type="button">导出 CSV 工作表为 XLSX</button>
+      <span class="muted" id="status">尚未载入文件</span>
+    </div>
+    <div id="grid"><span class="muted" style="padding:16px;display:block;">表格预览</span></div>
+  </div>
+  <div class="view" id="view-make">
+    <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
+      <select id="kind" style="width:auto;"><option value="json">JSON 数组</option><option value="csv">CSV</option></select>
+      <button class="btn" id="make" type="button">生成 .xlsx</button>
+      <span class="muted" id="status2">粘贴数据后点击生成</span>
+    </div>
+    <div class="field"><label for="src">输入数据</label><textarea id="src" spellcheck="false" style="min-height:240px;" placeholder='[{"name":"小艾","score":95},{"name":"阿准","score":90}]'></textarea></div>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+TB.require([
+  { name:'SheetJS', js:[
+    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+  ], check:function(){ return !!window.XLSX; } }
+]).then(function(ok){
+  if(!ok) return;
+  var X = window.XLSX, wb = null;
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function load(buf, name){
+    try {
+      wb = X.read(buf, { type:'array', cellDates:true });
+      var sel = $('sheet');
+      sel.innerHTML = '';
+      wb.SheetNames.forEach(function(n){
+        var o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o);
+      });
+      showSheet();
+      TB.status('status', name + ' · ' + wb.SheetNames.length + ' 个工作表');
+    } catch(e){ TB.status('status','解析失败：'+e.message,true); }
+  }
+  function current(){ return wb && wb.Sheets[$('sheet').value]; }
+  function showSheet(){
+    var sh = current(); if(!sh) return;
+    var rows = X.utils.sheet_to_json(sh, { header:1, defval:'' });
+    var html = '<table>';
+    rows.slice(0, 500).forEach(function(r, i){
+      html += '<tr>' + (i === 0 && rows.length > 1
+        ? r.map(function(c){ return '<th>' + esc(c) + '</th>'; }).join('')
+        : r.map(function(c){ return '<td>' + esc(c) + '</td>'; }).join('')) + '</tr>';
+    });
+    $('grid').innerHTML = html + '</table>';
+  }
+  $('drop').onclick = function(){ $('file').click(); };
+  $('drop').addEventListener('dragover', function(e){ e.preventDefault(); });
+  $('drop').addEventListener('drop', function(e){
+    e.preventDefault();
+    var f = e.dataTransfer.files[0]; if(!f) return;
+    f.arrayBuffer().then(function(b){ load(new Uint8Array(b), f.name); });
+  });
+  $('file').addEventListener('change', function(e){
+    var f = e.target.files[0]; if(!f) return;
+    f.arrayBuffer().then(function(b){ load(new Uint8Array(b), f.name); });
+    e.target.value = '';
+  });
+  $('sheet').addEventListener('change', showSheet);
+  $('tojson').onclick = function(){
+    var sh = current(); if(!sh){ TB.status('status','请先载入文件',true); return; }
+    TB.download('sheet.json', new Blob([JSON.stringify(X.utils.sheet_to_json(sh), null, 2)], {type:'application/json'}));
+    TB.status('status','已导出 JSON');
+  };
+  $('tocsv').onclick = function(){
+    var sh = current(); if(!sh) return;
+    TB.download('sheet.csv', new Blob(['\ufeff' + X.utils.sheet_to_csv(sh)], {type:'text/csv;charset=utf-8'}));
+    TB.status('status','已导出 CSV');
+  };
+  $('toxlsx').onclick = function(){
+    var sh = current(); if(!sh) return;
+    var w = X.utils.book_new();
+    X.utils.book_append_sheet(w, sh, $('sheet').value || 'Sheet1');
+    TB.download('export.xlsx', new Blob([X.write(w, {bookType:'xlsx', type:'array'})], {type:'application/octet-stream'}));
+    TB.status('status','已导出 XLSX');
+  };
+  $('make').onclick = function(){
+    try {
+      var data;
+      if($('kind').value === 'json') data = JSON.parse($('src').value);
+      else {
+        var r = X.read($('src').value, { type:'string' });
+        data = X.utils.sheet_to_json(r.Sheets[r.SheetNames[0]]);
+      }
+      var ws = X.utils.json_to_sheet(data);
+      var w = X.utils.book_new();
+      X.utils.book_append_sheet(w, ws, 'Sheet1');
+      TB.download('generated.xlsx', new Blob([X.write(w, {bookType:'xlsx', type:'array'})], {type:'application/octet-stream'}));
+      TB.status('status2', '已生成 ' + data.length + ' 行');
+    } catch(e){ TB.status('status2', '数据错误：' + e.message, true); }
+  };
+  $('tabs').addEventListener('click', function(e){
+    var b = e.target.closest('[data-v]'); if(!b) return;
+    $('tabs').querySelectorAll('button').forEach(function(x){ x.className='btn ghost'; });
+    b.className = 'btn';
+    document.querySelectorAll('.view').forEach(function(v){ v.classList.remove('on'); });
+    $('view-' + b.getAttribute('data-v')).classList.add('on');
+  });
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

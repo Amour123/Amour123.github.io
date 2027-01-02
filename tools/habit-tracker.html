@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>习惯打卡</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .heat{display:flex;gap:3px;overflow-x:auto;padding:4px 0;}
+  .heat-col{display:flex;flex-direction:column;gap:3px;}
+  .cell{width:12px;height:12px;border-radius:3px;background:var(--surface-alt);border:1px solid var(--border);cursor:pointer;}
+  .cell.on{background:var(--accent);border-color:var(--accent);}
+  .cell.today{box-shadow:0 0 0 2px var(--accent-soft);}
+  .hcard{padding:14px;border:1px solid var(--border);border-radius:12px;margin-bottom:14px;background:var(--surface);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>习惯打卡</h1><p>12 周热力图、连续天数统计，数据存本地浏览器</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;">
+    <input id="name" style="flex:1 1 220px;" placeholder="新习惯名称，如 阅读 30 分钟">
+    <button class="btn" id="add" type="button">添加习惯</button>
+    <span class="muted">点击热力图格子即可切换当日打卡</span>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;"><strong style="font-size:14px;">打卡看板</strong><span class="muted" id="today"></span></div>
+  <div id="cards"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var KEY='ahx-habit-tracker';
+var habits=(function(){ try{ var d=JSON.parse(localStorage.getItem(KEY)); return Array.isArray(d)?d:[]; }catch(e){return [];} })();
+function key(d){ var x=new Date(d); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
+function save(){ localStorage.setItem(KEY,JSON.stringify(habits)); }
+function dayOffset(n){ var d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-n); return d; }
+function streak(days){
+  var s=0;
+  for(var i=0;i<400;i++){
+    if(days[key(dayOffset(i))])s++;
+    else if(i===0)continue; else break;
+  }
+  return s;
+}
+function render(){
+  var box=$('cards'); box.innerHTML='';
+  $('today').textContent='今天：'+key(new Date());
+  if(!habits.length){ box.appendChild(TB.el('div','muted','暂无习惯，先添加一个')); return; }
+  habits.forEach(function(h){
+    var card=TB.el('div','hcard');
+    var head=TB.el('div','row');
+    head.style.marginBottom='10px';
+    head.appendChild(TB.el('strong','',h.name));
+    var total=Object.keys(h.days||{}).length;
+    var badge=TB.el('span','muted','累计 '+total+' 天 · 连续 '+streak(h.days||{})+' 天');
+    badge.style.marginLeft='auto';
+    head.appendChild(badge);
+    var del=TB.btn('删除',true);
+    del.onclick=function(){ if(confirm('删除习惯「'+h.name+'」？')){ habits=habits.filter(function(x){return x.id!==h.id;}); save(); render(); } };
+    head.appendChild(del);
+    card.appendChild(head);
+    var heat=TB.el('div','heat');
+    for(var w=83;w>=0;w--){
+      var col=TB.el('div','heat-col');
+      for(var d=6;d>=0;d--){
+        var offset=w*7+d, dt=dayOffset(offset), k=key(dt);
+        var c=TB.el('div','cell'+(h.days[k]?' on':'')+(offset===0?' today':''));
+        c.title=k+(h.days[k]?' 已打卡':' 未打卡');
+        c.onclick=function(kk){
+          return function(){
+            if(h.days[kk])delete h.days[kk]; else h.days[kk]=1;
+            save(); render();
+          };
+        }(k);
+        col.appendChild(c);
+      }
+      heat.appendChild(col);
+    }
+    card.appendChild(heat);
+    box.appendChild(card);
+  });
+}
+$('add').onclick=function(){
+  var n=$('name').value.trim();
+  if(!n)return;
+  habits.push({id:'h'+Date.now()+Math.random().toString(36).slice(2,6),name:n,days:{}});
+  $('name').value=''; save(); render();
+};
+$('name').addEventListener('keydown',function(e){if(e.key==='Enter')$('add').click();});
+if(!habits.length)habits.push({id:'h-demo',name:'阅读 30 分钟',days:{}});
+render();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

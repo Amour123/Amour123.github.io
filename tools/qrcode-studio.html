@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二维码生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#qrbox{min-height:280px;display:grid;place-items:center;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:18px;}
+#qrbox svg{max-width:100%;height:auto;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>二维码生成器</h1><p>文本、链接、WiFi、名片与邮件，自定义容错级别与配色，导出 SVG / PNG</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <span class="muted">模板：</span>
+    <div id="tpls" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+  </div>
+  <div class="grid-2">
+    <div>
+      <div class="field"><label for="text">内容</label><textarea id="text" spellcheck="false" style="min-height:110px;" placeholder="输入文本或链接">https://www.workbuddy.cn</textarea></div>
+      <div class="row" style="flex-wrap:wrap;margin-top:10px;">
+        <div class="field" style="flex:1 1 130px;"><label for="level">容错</label><select id="level"><option value="L">L 7%</option><option value="M" selected>M 15%</option><option value="Q">Q 25%</option><option value="H">H 30%</option></select></div>
+        <div class="field" style="flex:1 1 100px;"><label for="cell">格尺寸 px</label><input id="cell" type="number" value="5" min="1" max="20"></div>
+        <div class="field" style="flex:1 1 100px;"><label for="margin">留白格</label><input id="margin" type="number" value="4" min="0" max="16"></div>
+        <div class="field" style="flex:1 1 100px;"><label for="fg">前景色</label><input id="fg" type="color" value="#182233"></div>
+        <div class="field" style="flex:1 1 100px;"><label for="bg">背景色</label><input id="bg" type="color" value="#ffffff"></div>
+      </div>
+    </div>
+    <div class="field"><label>预览</label><div id="qrbox"></div></div>
+  </div>
+  <div class="row" style="margin-top:12px;flex-wrap:wrap;">
+    <button class="btn" id="gen" type="button">生成</button>
+    <button class="btn ghost" id="svg" type="button">下载 SVG</button>
+    <button class="btn ghost" id="png" type="button">下载 PNG</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var TPLS = {
+  '文本': function(){ return '你好，AHX 工具站'; },
+  '网址': function(){ return 'https://www.workbuddy.cn'; },
+  'WiFi': function(){ return 'WIFI:T:WPA;S:MyNetwork;P:12345678;;'; },
+  '邮件': function(){ return 'mailto:hello@example.com?subject=你好'; },
+  '电话': function(){ return 'tel:+8613800138000'; },
+  '名片': function(){ return 'MECARD:N:小艾;TEL:13800138000;EMAIL:a@example.com;URL:https://example.com;;'; }
+};
+TB.require([
+  { name:'qrcode-generator', js:[
+    'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
+    'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'
+  ], check:function(){ return !!window.qrcode; } }
+]).then(function(ok){
+  if(!ok) return;
+  if(window.qrcode.stringToBytesFuncs && window.qrcode.stringToBytesFuncs['UTF-8'])
+    window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
+  var lastSvg = '';
+  function gen(){
+    var text = $('text').value;
+    if(!text){ $('qrbox').innerHTML='<span class="muted">请输入内容</span>'; return; }
+    try {
+      var qr = window.qrcode(0, $('level').value);
+      qr.addData(text);
+      qr.make();
+      var cell = Math.max(1, Math.min(20, +$('cell').value || 5));
+      var margin = Math.max(0, Math.min(16, +$('margin').value || 0));
+      var fg = $('fg').value, bg = $('bg').value;
+      var svg = qr.createSvgTag({ cellSize:cell, margin:margin, scalable:true })
+        .replace(/#000000/gi, fg).replace(/#ffffff/gi, bg);
+      lastSvg = svg;
+      $('qrbox').innerHTML = svg;
+      TB.status('status', '版本 ' + qr.getModuleCount() + '×' + qr.getModuleCount() + ' 模块');
+    } catch(e){
+      $('qrbox').innerHTML = '<span style="color:var(--wip-text)">' + (e.message || String(e)) + '</span>';
+      TB.status('status', '内容过长，请降低容错级别', true);
+    }
+  }
+  Object.keys(TPLS).forEach(function(k){
+    var b = TB.btn(k, true);
+    b.onclick = function(){ $('text').value = TPLS[k](); gen(); };
+    $('tpls').appendChild(b);
+  });
+  $('gen').onclick = gen;
+  $('svg').onclick = function(){ if(lastSvg) TB.download('qrcode.svg', new Blob([lastSvg], {type:'image/svg+xml'})); };
+  $('png').onclick = function(){
+    if(!lastSvg) return;
+    var img = new Image();
+    img.onload = function(){
+      var cv = document.createElement('canvas');
+      cv.width = img.width * 2; cv.height = img.height * 2;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = $('bg').value; ctx.fillRect(0,0,cv.width,cv.height);
+      ctx.drawImage(img,0,0,cv.width,cv.height);
+      cv.toBlob(function(b){ if(b) TB.download('qrcode.png', b); });
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(lastSvg);
+  };
+  ['level','cell','margin','fg','bg'].forEach(function(id){ $(id).addEventListener('input', gen); });
+  $('text').addEventListener('input', gen);
+  gen();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

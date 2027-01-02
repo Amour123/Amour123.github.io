@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPv4 子网计算</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;}
+  .part{padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt);font-size:12px;word-break:break-all;}
+  .part b{display:block;color:var(--text-sub);font-size:11px;margin-bottom:3px;}
+  .sub-row{padding:6px 10px;border-bottom:1px solid var(--border);font-family:ui-monospace,monospace;font-size:12px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>IPv4 子网计算</h1><p>CIDR 网段、掩码、可用主机范围与子网划分</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;align-items:flex-end;">
+    <div class="field" style="flex:1 1 200px;"><label>IP 地址</label><input id="ip" value="192.168.10.37" spellcheck="false"></div>
+    <div class="field" style="flex:0 0 130px;"><label>前缀长度 (/)</label><input id="prefix" type="number" min="0" max="32" value="27"></div>
+    <div class="field" style="flex:0 0 170px;"><label>划分子网（借位 0–8）</label><input id="subnet" type="number" min="0" max="8" value="2"></div>
+    <button class="btn" id="calc" type="button">计算</button>
+  </div>
+  <div id="status" class="muted" style="margin-top:8px;"></div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">网段信息</strong></div>
+  <div class="parts" id="parts"></div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">子网划分</strong></div>
+  <div id="subs" style="border:1px solid var(--border);border-radius:8px;overflow:hidden;max-height:340px;overflow-y:auto;"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+function parseIp(s){
+  var p=s.trim().split('.');
+  if(p.length!==4)return null;
+  var n=0;
+  for(var i=0;i<4;i++){
+    if(!/^\d{1,3}$/.test(p[i]))return null;
+    var v=+p[i]; if(v>255)return null;
+    n=(n<<8)|v;
+  }
+  return n>>>0;
+}
+function ipStr(n){ return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255].join('.'); }
+function mask(prefix){ return prefix===0?0:(0xffffffff<<(32-prefix))>>>0; }
+function isPrivate(n){
+  var a=(n>>>24)&255, b=(n>>>16)&255;
+  return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||a===127;
+}
+function calc(){
+  var ip=parseIp($('ip').value), p=+$('prefix').value;
+  if(ip===null||!(p>=0&&p<=32)){ TB.status('status','IP 或前缀长度无效',true); return; }
+  var m=mask(p), net=(ip&m)>>>0, wild=(~m)>>>0, bcast=(net|wild)>>>0;
+  var hosts=p>=31?0:Math.pow(2,32-p)-2;
+  var first=p>=31?net:(net+1)>>>0, last=p>=31?bcast:(bcast-1)>>>0;
+  var data=[
+    ['CIDR',ipStr(net)+'/'+p],['子网掩码',ipStr(m)],['通配符掩码',ipStr(wild)],
+    ['网络地址',ipStr(net)],['广播地址',ipStr(bcast)],
+    ['首个可用 IP',p>=31?'—':ipStr(first)],['末个可用 IP',p>=31?'—':ipStr(last)],
+    ['可用主机数',hosts.toLocaleString('zh-CN')],
+    ['地址类型',isPrivate(ip)?'私有 / 回环地址':'公网地址'],
+    ['所在地址块',ipStr(ip)+' /'+p]
+  ];
+  var box=$('parts'); box.innerHTML='';
+  data.forEach(function(d){ var e=TB.el('div','part'); e.appendChild(TB.el('b','',d[0])); e.appendChild(document.createTextNode(d[1])); box.appendChild(e); });
+  var borrow=+$('subnet').value||0;
+  var sbox=$('subs'); sbox.innerHTML='';
+  if(borrow>0&&p+borrow<=32){
+    var count=Math.pow(2,borrow), step=Math.pow(2,32-p-borrow);
+    for(var i=0;i<count;i++){
+      var base=(net+i*step)>>>0;
+      var bc=(base+step-1)>>>0;
+      var row=TB.el('div','sub-row');
+      row.textContent='#'+(i+1)+'  '+ipStr(base)+'/'+(p+borrow)+'   范围 '+ipStr(base)+' – '+ipStr(bc);
+      if(ip>=base&&ip<=bc)row.style.background='var(--accent-soft)';
+      sbox.appendChild(row);
+    }
+    TB.status('status','已划分 '+count+' 个子网，每个 '+step+' 个地址');
+  } else { sbox.appendChild(TB.el('div','sub-row','借位数为 0 或超出前缀长度')); TB.status('status','计算完成'); }
+}
+$('calc').onclick=calc;
+$('ip').addEventListener('input',calc);
+$('prefix').addEventListener('input',calc);
+$('subnet').addEventListener('input',calc);
+calc();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

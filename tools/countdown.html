@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>倒计时与秒表</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>倒计时与秒表</h1><p>目标日倒计时与分圈秒表</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">目标日倒计时</h2>
+  <div class="row" style="margin-bottom:12px;">
+    <input id="target" type="datetime-local" style="padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <input id="label" placeholder="目标名称（如生日、发版）" style="flex:1;min-width:140px;padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+  </div>
+  <div class="row" id="cd" style="font-size:26px;font-family:ui-monospace,monospace;font-weight:600;"></div>
+  <div class="muted" id="cd-sub"></div>
+</section>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">秒表</h2>
+  <div id="sw" style="font-size:48px;font-family:ui-monospace,monospace;font-weight:600;">00:00.00</div>
+  <div class="row" style="margin:10px 0;">
+    <button class="btn" id="sw-toggle" type="button">开始</button>
+    <button class="btn ghost" id="sw-lap" type="button">计圈</button>
+    <button class="btn ghost" id="sw-reset" type="button">重置</button>
+  </div>
+  <div id="laps" style="display:flex;flex-direction:column;gap:4px;font-family:ui-monospace,monospace;font-size:12px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var pad = function(n){ return String(n).padStart(2,'0'); };
+  var saved = JSON.parse(localStorage.getItem('countdown-target') || 'null');
+  if (saved) { $('target').value = saved.target; $('label').value = saved.label || ''; }
+  else { var d = new Date(); d.setDate(d.getDate()+30); $('target').value = d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T09:00'; }
+  function cd(){
+    var t = new Date($('target').value).getTime();
+    if (isNaN(t)) { $('cd').textContent = '请选择目标时间'; $('cd-sub').textContent=''; return; }
+    localStorage.setItem('countdown-target', JSON.stringify({target:$('target').value, label:$('label').value}));
+    var diff = t - Date.now(), past = diff < 0;
+    diff = Math.abs(diff);
+    var days = Math.floor(diff/86400000), h = Math.floor(diff%86400000/3600000), m = Math.floor(diff%3600000/60000), s = Math.floor(diff%60000/1000);
+    $('cd').textContent = (past?'已过去 ':'还有 ') + days + ' 天 ' + pad(h) + ':' + pad(m) + ':' + pad(s);
+    $('cd-sub').textContent = ($('label').value ? $('label').value + ' · ' : '') + '目标：' + new Date(t).toLocaleString('zh-CN');
+  }
+  ['target','label'].forEach(function(id){ $(id).addEventListener('input', cd); });
+
+  var start=0, elapsed=0, running=false, laps=[];
+  function fmtSw(ms){ return pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms%60000/1000))+'.'+pad(Math.floor(ms%1000/10)); }
+  function drawSw(){
+    $('sw').textContent = fmtSw(elapsed + (running ? Date.now()-start : 0));
+  }
+  $('sw-toggle').addEventListener('click', function(){
+    if (running) { elapsed += Date.now()-start; running=false; this.textContent='继续'; }
+    else { start=Date.now(); running=true; this.textContent='暂停'; }
+    drawSw();
+  });
+  $('sw-lap').addEventListener('click', function(){
+    var t = elapsed + (running ? Date.now()-start : 0);
+    laps.push(t);
+    var box = $('laps'); box.innerHTML = '';
+    laps.forEach(function(x,i){ box.appendChild(TB.el('div','','圈 '+(i+1)+'  '+fmtSw(x)+'  (+'+fmtSw(x-(laps[i-1]||0))+')')); });
+  });
+  $('sw-reset').addEventListener('click', function(){ running=false; elapsed=0; laps=[]; $('sw-toggle').textContent='开始'; $('laps').innerHTML=''; drawSw(); });
+  setInterval(function(){ cd(); drawSw(); }, 200);
+  cd(); drawSw();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

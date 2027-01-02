@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>代码高亮与片段库</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#out{padding:14px 16px;min-height:260px;max-height:52vh;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--bg);}
+#out pre{margin:0;}
+#out code.hljs{background:transparent;padding:0;font-size:13px;line-height:1.7;}
+:root[data-theme="dark"] #out .hljs{background:transparent;color:#e2e8f0;}
+:root[data-theme="dark"] #out .hljs-keyword,.hljs-selector-tag{color:#c792ea;}
+:root[data-theme="dark"] #out .hljs-string,.hljs-attr{color:#c3e88d;}
+:root[data-theme="dark"] #out .hljs-number,.hljs-literal{color:#f78c6c;}
+:root[data-theme="dark"] #out .hljs-comment{color:#697098;}
+:root[data-theme="dark"] #out .hljs-title,.hljs-function{color:#82aaff;}
+.snips{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:200px;overflow:auto;}
+.snip{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;}
+.snip b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.snip span{color:var(--text-sub);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>代码高亮与片段库</h1><p>highlight.js 多语言着色、自动识别语言，片段保存在本地浏览器</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <select id="lang" style="width:auto;"><option value="auto">自动识别语言</option></select>
+    <button class="btn" id="hl" type="button">高亮</button>
+    <button class="btn ghost" id="copyhtml" type="button">复制高亮 HTML</button>
+    <button class="btn ghost" id="copycode" type="button">复制源码</button>
+    <input id="snipname" placeholder="片段名称" style="width:auto;flex:0 1 180px;">
+    <button class="btn ghost" id="save" type="button">保存片段</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="src">代码输入</label><textarea id="src" spellcheck="false" style="min-height:280px;font-size:13px;"></textarea></div>
+    <div class="field"><label>高亮预览</label><div id="out"></div></div>
+  </div>
+  <div class="row" style="margin-top:14px;"><strong style="font-size:13px;">已保存片段</strong><button class="btn ghost" id="clearall" type="button" style="margin-left:auto;">清空全部</button></div>
+  <div class="snips" id="snips"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var KEY = 'ahx-code-snippets';
+TB.require([
+  { name:'highlight.js', js:[
+    'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/highlight.min.js',
+    'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.10.0/build/highlight.min.js'
+  ], check:function(){ return !!window.hljs; } },
+  { name:'highlight.js', css:[
+    'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/styles/github.min.css'
+  ] }
+]).then(function(ok){
+  if(!ok) return;
+  window.hljs.listLanguages().sort().forEach(function(l){
+    var o = document.createElement('option'); o.value = l; o.textContent = l; $('lang').appendChild(o);
+  });
+  var lastHtml = '';
+
+  function highlight(){
+    var code = $('src').value;
+    if(!code.trim()){ $('out').innerHTML = '<span class="muted">输入代码后自动高亮</span>'; return; }
+    var res = $('lang').value === 'auto' ? window.hljs.highlightAuto(code) : window.hljs.highlight(code, {language:$('lang').value});
+    lastHtml = '<pre><code class="hljs">' + res.value + '</code></pre>';
+    $('out').innerHTML = lastHtml;
+    TB.status('status', '语言：' + (res.language || '未识别'));
+  }
+  function loadSnips(){
+    var arr;
+    try { arr = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch(e){ arr = []; }
+    if(!Array.isArray(arr)) arr = [];
+    $('snips').innerHTML = '';
+    if(!arr.length){ $('snips').innerHTML = '<span class="muted">暂无片段</span>'; return; }
+    arr.forEach(function(s, i){
+      var row = TB.el('div', 'snip');
+      var b = TB.btn(s.name, true);
+      b.onclick = function(){ $('src').value = s.code; $('lang').value = s.lang || 'auto'; highlight(); };
+      var meta = TB.el('span', '', (s.lang || 'auto') + ' · ' + s.code.length + ' 字符');
+      var del = TB.btn('删除', true);
+      del.onclick = function(){ arr.splice(i,1); localStorage.setItem(KEY, JSON.stringify(arr)); loadSnips(); };
+      row.append(b, meta, del);
+      $('snips').appendChild(row);
+    });
+  }
+  $('hl').onclick = highlight;
+  $('copyhtml').onclick = function(){ TB.copy(lastHtml, $('copyhtml')); };
+  $('copycode').onclick = function(){ TB.copy($('src').value, $('copycode')); };
+  $('save').onclick = function(){
+    var code = $('src').value;
+    if(!code.trim()){ TB.status('status','代码为空',true); return; }
+    var arr;
+    try { arr = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch(e){ arr = []; }
+    if(!Array.isArray(arr)) arr = [];
+    arr.unshift({ name: $('snipname').value.trim() || ('片段 ' + new Date().toLocaleString()), code: code, lang: $('lang').value });
+    localStorage.setItem(KEY, JSON.stringify(arr.slice(0,100)));
+    $('snipname').value = '';
+    loadSnips();
+    TB.status('status', '已保存到本地');
+  };
+  $('clearall').onclick = function(){ localStorage.removeItem(KEY); loadSnips(); };
+  var t = null;
+  $('src').addEventListener('input', function(){ clearTimeout(t); t = setTimeout(highlight, 220); });
+  $('lang').addEventListener('change', highlight);
+  $('src').value = '// RAG 检索伪代码\nasync function retrieve(query, topK = 5) {\n  const vec = await embed(query);\n  const hits = await vectorDB.search(vec, { topK });\n  return hits.filter(h => h.score > 0.72);\n}';
+  highlight(); loadSnips();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

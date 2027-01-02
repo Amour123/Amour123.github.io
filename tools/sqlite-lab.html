@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浏览器 SQLite 实验室</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#tables{display:flex;flex-direction:column;gap:14px;max-height:52vh;overflow:auto;}
+table{border-collapse:collapse;width:100%;font-size:12px;}
+th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;white-space:nowrap;}
+th{background:var(--surface-alt);font-weight:600;position:sticky;top:0;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>浏览器 SQLite 实验室</h1><p>sql.js (WASM) 在本地跑真实 SQLite，支持多语句、导入 .sqlite 与导出数据库文件</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <button class="btn" id="run" type="button">执行 SQL</button>
+    <button class="btn ghost" id="sample" type="button">载入示例</button>
+    <button class="btn ghost" id="export" type="button">导出 .sqlite</button>
+    <button class="btn ghost" id="reset" type="button">新建空库</button>
+    <input type="file" id="import" accept=".sqlite,.db,.sqlite3">
+    <span class="muted" id="status">等待 WASM 初始化…</span>
+  </div>
+  <div class="field" style="margin-bottom:12px;"><label for="sql">SQL 语句（可一次执行多条，用分号分隔）</label><textarea id="sql" spellcheck="false" style="min-height:190px;font-size:13px;"></textarea></div>
+  <div id="tables"><span class="muted">查询结果将显示在这里</span></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var SAMPLE = "-- 建表并插入示例数据\nCREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT);\nINSERT INTO users VALUES (1,'小艾','engineer'),(2,'阿准','assistant'),(3,'小明','pm');\n\nCREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, amount REAL);\nINSERT INTO orders VALUES (101,1,299.0),(102,1,58.5),(103,3,120.0);\n\n-- 关联查询\nSELECT u.name, u.role, COUNT(o.id) AS orders, ROUND(SUM(o.amount),2) AS total\nFROM users u LEFT JOIN orders o ON o.user_id = u.id\nGROUP BY u.id ORDER BY total DESC;";
+TB.require([
+  { name:'sql.js', js:[
+    'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js'
+  ], check:function(){ return !!window.initSqlJs; } }
+]).then(function(ok){
+  if(!ok) return;
+  var SQL = null, db = null;
+  var wasmUrls = [
+    'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.wasm',
+    'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.wasm'
+  ];
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function showResults(sets){
+    var box = $('tables'); box.innerHTML = '';
+    if(!sets || !sets.length){ box.innerHTML = '<span class="muted">语句已执行，无返回结果集</span>'; return; }
+    sets.forEach(function(set, idx){
+      var cap = TB.el('div', '', '结果集 ' + (idx+1) + ' · ' + set.values.length + ' 行');
+      cap.style.cssText = 'font-size:12px;color:var(--text-sub);margin-bottom:4px;';
+      var table = document.createElement('table');
+      var thead = document.createElement('thead'), tr = document.createElement('tr');
+      set.columns.forEach(function(c){ var th = document.createElement('th'); th.textContent = c; tr.appendChild(th); });
+      thead.appendChild(tr); table.appendChild(thead);
+      var tbody = document.createElement('tbody');
+      set.values.forEach(function(row){
+        var r = document.createElement('tr');
+        row.forEach(function(v){ var td = document.createElement('td'); td.innerHTML = v === null ? '<span class="muted">NULL</span>' : esc(v); r.appendChild(td); });
+        tbody.appendChild(r);
+      });
+      table.appendChild(tbody);
+      var wrap = document.createElement('div'); wrap.style.cssText='overflow:auto;';
+      wrap.appendChild(table);
+      box.append(cap, wrap);
+    });
+  }
+  function run(){
+    try {
+      var res = db.exec($('sql').value);
+      showResults(res);
+      TB.status('status', '执行成功 · ' + res.length + ' 个结果集');
+    } catch(e){ TB.status('status', 'SQL 错误：' + e.message, true); }
+  }
+  function useDb(d){
+    if(db) db.close();
+    db = d;
+    TB.status('status', '数据库就绪');
+    run();
+  }
+  function init(url){
+    return window.initSqlJs({ locateFile: function(){ return url; } }).then(function(s){
+      SQL = s;
+      useDb(new SQL.Database());
+      $('sql').value = SAMPLE;
+      run();
+    });
+  }
+  init(wasmUrls[0]).catch(function(){
+    init(wasmUrls[1]).catch(function(){ $('status').textContent='WASM 加载失败，请检查网络后重试'; });
+  });
+  $('run').onclick = run;
+  $('sample').onclick = function(){ $('sql').value = SAMPLE; run(); };
+  $('reset').onclick = function(){ useDb(new SQL.Database()); TB.status('status','已新建空库'); };
+  $('export').onclick = function(){
+    var bytes = db.export();
+    TB.download('database.sqlite', new Blob([bytes], {type:'application/x-sqlite3'}));
+    TB.status('status', '已导出 ' + bytes.length + ' 字节');
+  };
+  $('import').addEventListener('change', function(e){
+    var f = e.target.files[0]; if(!f) return;
+    f.arrayBuffer().then(function(buf){
+      useDb(new SQL.Database(new Uint8Array(buf)));
+      TB.status('status', '已导入 ' + f.name);
+    }).catch(function(err){ TB.status('status', '导入失败：'+err.message, true); });
+    e.target.value = '';
+  });
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

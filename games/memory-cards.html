@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆翻牌</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.mem-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:340px;max-width:100%;}
+.mem-card{aspect-ratio:1;border:1px solid var(--border);border-radius:10px;background:var(--surface-alt);display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;user-select:none;}
+.mem-card.open{background:var(--accent-soft);border-color:var(--accent);}
+.mem-card.done{background:var(--ok-bg);border-color:var(--ok-text);opacity:0.75;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>记忆翻牌</h1><p>翻开配对相同符号，记录步数与用时</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;"><button class="btn" id="restart" type="button">重新开始</button><span class="muted" id="info"></span></div>
+  <div id="grid" class="mem-grid"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var SYM=['◆','●','▲','★','■','✦','❖','◈'];
+  var cards=[], open=[], steps=0, matched=0, start=0, timer=null, lock=false;
+  function shuffle(a){ for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;} return a; }
+  function draw(){
+    var box=document.getElementById('grid'); box.innerHTML='';
+    cards.forEach(function(c,i){
+      var d=TB.el('div','mem-card'+(c.done?' done':(c.open?' open':'')), c.open||c.done?c.sym:'?');
+      d.addEventListener('click', function(){ flip(i); });
+      box.appendChild(d);
+    });
+    document.getElementById('info').textContent='步数 '+steps+' · 已配对 '+matched+'/8 · '+(start?((Date.now()-start)/1000).toFixed(1)+' 秒':'等待翻牌');
+  }
+  function flip(i){
+    if(lock || cards[i].open || cards[i].done) return;
+    if(!start){ start=Date.now(); timer=setInterval(draw,300); }
+    cards[i].open=true; open.push(i); draw();
+    if(open.length===2){
+      steps++;
+      var a=cards[open[0]], b=cards[open[1]];
+      if(a.sym===b.sym){
+        a.done=b.done=true; matched+=2; open=[];
+        if(matched===16){ clearInterval(timer); document.getElementById('info').textContent='全部完成！'+steps+' 步 · '+((Date.now()-start)/1000).toFixed(1)+' 秒'; }
+        draw();
+      } else {
+        lock=true;
+        setTimeout(function(){ a.open=b.open=false; open=[]; lock=false; draw(); }, 700);
+      }
+    }
+  }
+  function reset(){
+    clearInterval(timer); start=0; steps=0; matched=0; open=[]; lock=false;
+    cards=shuffle(SYM.concat(SYM).map(function(s){return {sym:s,open:false,done:false};}));
+    draw();
+  }
+  document.getElementById('restart').addEventListener('click', reset);
+  reset();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

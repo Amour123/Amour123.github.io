@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>抽签转盘</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>抽签转盘</h1><p>自定义名单转盘抽取，支持排除已抽中项</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="field"><label for="names">名单（每行一项）</label><textarea id="names" style="min-height:100px;">小艾\n阿准\n小明\n小红\n小张\n小李\n小王\n小陈</textarea></div>
+  <div class="row">
+    <button class="btn" id="spin" type="button">开始抽取</button>
+    <label class="muted"><input type="checkbox" id="exclude" checked> 排除已抽中</label>
+    <button class="btn ghost" id="reset" type="button">重置已抽中</button>
+    <span class="muted" id="status"></span>
+  </div>
+</section>
+
+<section class="panel" style="text-align:center;">
+  <canvas id="cv" width="420" height="420" style="max-width:100%;"></canvas>
+  <div id="winner" style="font-size:26px;font-weight:600;margin-top:10px;">准备就绪</div>
+  <div id="history" class="row" style="justify-content:center;margin-top:8px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d'), angle=0, spinning=false, picked=[];
+  var COLORS=['#2f6feb','#14a08a','#e8704f','#8b5cf6','#db5fa5','#d99a1e','#2e9e5b','#dc4c4c'];
+  function items(){ return $('names').value.split('\n').map(function(s){return s.trim();}).filter(Boolean); }
+  function active(){
+    var all=items();
+    return $('exclude').checked ? all.filter(function(x){return picked.indexOf(x)<0;}) : all;
+  }
+  function draw(){
+    var list=items(), cx=cv.width/2, cy=cv.height/2, r=cx-10;
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()||'#fff';
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+    var n=Math.max(1,list.length);
+    list.forEach(function(name,i){
+      var a0=angle+i*Math.PI*2/n, a1=a0+Math.PI*2/n;
+      ctx.fillStyle=COLORS[i%COLORS.length];
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,r,a0,a1); ctx.closePath(); ctx.fill();
+      ctx.save(); ctx.translate(cx,cy); ctx.rotate(a0+(a1-a0)/2);
+      ctx.fillStyle='#fff'; ctx.font='600 13px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='middle';
+      ctx.fillText(name.length>8?name.slice(0,7)+'…':name, r-16, 0); ctx.restore();
+    });
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()||'#fff';
+    ctx.beginPath(); ctx.arc(cx,cy,26,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--text').trim()||'#111';
+    ctx.font='600 12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('抽',cx,cy);
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#2f6feb';
+    ctx.beginPath(); ctx.moveTo(cx,cy-r-8); ctx.lineTo(cx-10,cy-r+8); ctx.lineTo(cx+10,cy-r+8); ctx.closePath(); ctx.fill();
+  }
+  function spin(){
+    var list=active();
+    if(spinning) return;
+    if(!list.length){ $('winner').textContent='没有可抽取的项'; return; }
+    spinning=true; $('spin').disabled=true; $('winner').textContent='抽取中...';
+    var idx=Math.floor(Math.random()*list.length), all=items();
+    var realIdx=all.indexOf(list[idx]);
+    var step=Math.PI*2/all.length;
+    var target = -Math.PI/2 - (realIdx*step + step/2) - angle + Math.PI*2*(5+Math.floor(Math.random()*3));
+    var start=angle, t0=performance.now(), dur=3200;
+    function frame(now){
+      var p=Math.min(1,(now-t0)/dur), ease=1-Math.pow(1-p,3);
+      angle=start+target*ease; draw();
+      if(p<1) requestAnimationFrame(frame);
+      else {
+        spinning=false; $('spin').disabled=false;
+        $('winner').textContent='抽中：'+list[idx];
+        picked.push(list[idx]); paint();
+        if(active().length===0 && $('exclude').checked) $('status').textContent='全部抽完，点重置开始新一轮';
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  function paint(){
+    var box=$('history'); box.innerHTML='';
+    picked.forEach(function(x){ box.appendChild(TB.tag(x)); });
+  }
+  $('names').addEventListener('input', draw);
+  $('spin').addEventListener('click', spin);
+  $('reset').addEventListener('click', function(){ picked=[]; paint(); $('status').textContent=''; $('winner').textContent='准备就绪'; });
+  draw();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

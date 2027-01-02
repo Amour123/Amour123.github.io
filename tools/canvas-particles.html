@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canvas 动画</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Canvas 动画</h1><p>星空、粒子连线、雪花与波浪网格 · requestAnimationFrame</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <label class="muted" for="mode">效果</label>
+    <select id="mode" style="padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+      <option value="stars">星空</option><option value="links">粒子连线</option><option value="snow">雪花</option><option value="wave">波浪网格</option>
+    </select>
+    <button class="btn" id="toggle" type="button">暂停</button>
+    <button class="btn ghost" id="shuffle" type="button">重置粒子</button>
+    <button class="btn ghost" id="save" type="button">保存 PNG</button>
+  </div>
+  <div class="row" id="sliders"></div>
+</section>
+
+<section class="panel" style="padding:8px;">
+  <canvas id="c" width="880" height="440" style="width:100%;display:block;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;"></canvas>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var cv=$('c'), ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
+  var cfg = {count:80, speed:1.2, dist:110}, ps=[], running=true, raf=0, t=0;
+  function color(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888'; }
+  function init(){
+    ps = Array.from({length:cfg.count}, function(){ return {
+      x:Math.random()*W, y:Math.random()*H, vx:(Math.random()-0.5)*cfg.speed, vy:(Math.random()-0.5)*cfg.speed,
+      r:Math.random()*2+1, phase:Math.random()*Math.PI*2
+    }; });
+  }
+  function slider(id,label,min,max,step,val){
+    var d=TB.el('div','field'); d.style.flex='1;min-width:150px;';
+    var l=TB.el('label','',label+'：'+val);
+    var i=document.createElement('input'); i.type='range'; i.id=id; i.min=min; i.max=max; i.step=step; i.value=val;
+    i.style.cssText='width:100%;accent-color:var(--accent);';
+    i.addEventListener('input', function(){ l.textContent=label+'：'+i.value; cfg[id]=+i.value; init(); });
+    d.appendChild(l); d.appendChild(i); return d;
+  }
+  function controls(){
+    $('sliders').innerHTML='';
+    $('sliders').appendChild(slider('count','粒子数',20,260,10,cfg.count));
+    $('sliders').appendChild(slider('speed','速度',0.2,4,0.2,cfg.speed));
+    if ($('mode').value==='links') $('sliders').appendChild(slider('dist','连线距离',40,220,10,cfg.dist));
+  }
+  function step(){
+    t += 0.02;
+    ctx.clearRect(0,0,W,H);
+    var mode=$('mode').value, fg=color('--text'), ac=color('--accent');
+    ctx.fillStyle = color('--surface-alt'); ctx.fillRect(0,0,W,H);
+    if (mode==='wave'){
+      ctx.strokeStyle=ac; ctx.lineWidth=1;
+      for(var row=0;row<18;row++) for(var col=0;col<32;col++){
+        var x=30+col*26, y=30+row*22, dy=Math.sin(col*0.35+t*2+row*0.2)*8;
+        ctx.globalAlpha = 0.25 + (dy+8)/32;
+        ctx.beginPath(); ctx.arc(x,y+dy,2.2,0,Math.PI*2); ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+    } else {
+      ps.forEach(function(p){
+        if (mode==='stars' || mode==='links') {
+          p.x+=p.vx; p.y+=p.vy;
+          if(p.x<0||p.x>W) p.vx*=-1;
+          if(p.y<0||p.y>H) p.vy*=-1;
+        } else if (mode==='snow') {
+          p.y += Math.abs(p.vy)+0.4; p.x += Math.sin(t+p.phase)*0.6;
+          if(p.y>H){p.y=-5;p.x=Math.random()*W;}
+        }
+        if (mode==='stars') {
+          ctx.globalAlpha = 0.3+0.7*Math.abs(Math.sin(t*2+p.phase));
+          ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+        } else if (mode==='snow') {
+          ctx.globalAlpha = 0.7; ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(p.x,p.y,p.r+1,0,Math.PI*2); ctx.fill();
+        } else {
+          ctx.globalAlpha = 0.8; ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+        }
+      });
+      if (mode==='links') {
+        for(var i=0;i<ps.length;i++) for(var j=i+1;j<ps.length;j++){
+          var dx=ps[i].x-ps[j].x, dy=ps[i].y-ps[j].y, d2=dx*dx+dy*dy;
+          if(d2 < cfg.dist*cfg.dist){
+            ctx.globalAlpha = (1-Math.sqrt(d2)/cfg.dist)*0.5;
+            ctx.strokeStyle = fg; ctx.lineWidth = 0.8;
+            ctx.beginPath(); ctx.moveTo(ps[i].x,ps[i].y); ctx.lineTo(ps[j].x,ps[j].y); ctx.stroke();
+          }
+        }
+      }
+      ctx.globalAlpha=1;
+    }
+    if (running) raf=requestAnimationFrame(step);
+  }
+  $('mode').addEventListener('change', function(){ controls(); init(); });
+  $('toggle').addEventListener('click', function(){ running=!running; this.textContent=running?'暂停':'继续'; if(running) step(); });
+  $('shuffle').addEventListener('click', init);
+  $('save').addEventListener('click', function(){ TB.download('canvas.png', dataUrlToBlob(cv.toDataURL('image/png'))); });
+  function dataUrlToBlob(u){ var p=u.split(','), b=atob(p[1]), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return new Blob([a],{type:'image/png'}); }
+  controls(); init(); step();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

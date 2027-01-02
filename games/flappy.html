@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flappy Bird</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Flappy Bird</h1><p>空格键或点击画布上升，穿过管道得分</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><button class="btn" id="restart" type="button">开始 / 重开</button><span class="muted" id="score"></span></div>
+  <canvas id="cv" width="480" height="360" style="width:100%;max-width:480px;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;cursor:pointer;"></canvas>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $=function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d');
+  var W=480,H=360,bird,pipes,score,state,raf,best=+(localStorage.getItem('flappy-best')||0);
+  var GW=58, GAP=120, SPEED=2.2, GRAV=0.28, JUMP=-5.4;
+  function col(n,def){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||def; }
+  function reset(){
+    bird={x:110,y:H/2,vy:0,r:11}; pipes=[]; score=0; state='ready';
+    $('score').textContent='得分 0 · 最高 '+best;
+    cancelAnimationFrame(raf); draw();
+  }
+  function jump(){
+    if(state==='over') { reset(); return; }
+    bird.vy=JUMP;
+    if(state==='ready'){ state='play'; loop(); }
+  }
+  function loop(){
+    if(state!=='play') return;
+    bird.vy+=GRAV; bird.y+=bird.vy;
+    if(!pipes.length || pipes[pipes.length-1].x < W-220) {
+      var top=50+Math.random()*(H-GAP-140);
+      pipes.push({x:W, top:top, passed:false});
+    }
+    pipes.forEach(function(p){ p.x-=SPEED; });
+    pipes=pipes.filter(function(p){ return p.x+GW>0; });
+    pipes.forEach(function(p){
+      if(!p.passed && p.x+GW<bird.x){ p.passed=true; score++; best=Math.max(best,score); localStorage.setItem('flappy-best',best); $('score').textContent='得分 '+score+' · 最高 '+best; }
+      if(bird.x+bird.r>p.x && bird.x-bird.r<p.x+GW){
+        if(bird.y-bird.r<p.top || bird.y+bird.r>p.top+GAP) end();
+      }
+    });
+    if(bird.y+bird.r>H || bird.y-bird.r<0) end();
+    draw();
+    if(state==='play') raf=requestAnimationFrame(loop);
+  }
+  function end(){ state='over'; cancelAnimationFrame(raf); draw(); }
+  function draw(){
+    ctx.fillStyle=col('--bg','#fff'); ctx.fillRect(0,0,W,H);
+    var pipeColor=col('--viz-series-7','#2e9e5b');
+    ctx.fillStyle=pipeColor;
+    pipes.forEach(function(p){ ctx.fillRect(p.x,0,GW,p.top); ctx.fillRect(p.x,p.top+GAP,GW,H-p.top-GAP); });
+    ctx.fillStyle=col('--viz-series-6','#d99a1e');
+    ctx.beginPath(); ctx.arc(bird.x,bird.y,bird.r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=col('--text','#111'); ctx.font='600 13px sans-serif'; ctx.textAlign='left';
+    if(state==='ready') ctx.fillText('点击画布或按空格开始',20,30);
+    if(state==='over'){ ctx.font='600 28px sans-serif'; ctx.textAlign='center'; ctx.fillText('游戏结束 · 得分 '+score, W/2, H/2); }
+  }
+  document.addEventListener('keydown', function(e){ if(e.key===' '){ e.preventDefault(); jump(); } });
+  cv.addEventListener('pointerdown', jump);
+  $('restart').addEventListener('click', reset);
+  reset();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

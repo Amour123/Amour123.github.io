@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BMI 与代谢测算</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:12px;}
+  .cards div{padding:14px 16px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);}
+  .cards label{font-size:11px;color:var(--text-sub);}
+  .cards strong{display:block;font-size:22px;margin-top:4px;font-variant-numeric:tabular-nums;}
+  .scale{display:flex;height:10px;border-radius:99px;overflow:hidden;margin:14px 0 6px;}
+  .scale span{flex:1;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>BMI 与代谢测算</h1><p>身体质量指数、BMR 基础代谢、TDEE 每日消耗与理想体重区间（Mifflin-St Jeor 公式）</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="align-items:flex-end;">
+    <div class="field" style="flex:1 1 110px;"><label>性别</label><select id="sex"><option value="m">男</option><option value="f">女</option></select></div>
+    <div class="field" style="flex:1 1 110px;"><label>年龄（岁）</label><input id="age" type="number" value="28" min="10" max="100"></div>
+    <div class="field" style="flex:1 1 110px;"><label>身高（cm）</label><input id="h" type="number" value="175" min="80" max="250"></div>
+    <div class="field" style="flex:1 1 110px;"><label>体重（kg）</label><input id="w" type="number" value="68" min="20" max="300" step="0.1"></div>
+    <div class="field" style="flex:1 1 160px;"><label>活动水平</label><select id="act">
+      <option value="1.2">久坐（几乎不运动）</option><option value="1.375" selected>轻度（每周 1-3 次）</option><option value="1.55">中度（每周 3-5 次）</option><option value="1.725">高强度（每周 6-7 次）</option><option value="1.9">极高强度（体力劳动/双练）</option>
+    </select></div>
+  </div>
+  <span class="muted">结果为健康估算，不替代专业医疗建议。</span>
+</section>
+<section class="panel">
+  <div class="cards" id="cards"></div>
+  <div style="margin-top:18px;"><strong>BMI 区间 · 中国成人标准</strong>
+    <div class="scale" style="position:relative;"><span style="background:#6c9dff" title="偏瘦 <18.5"></span><span style="background:#14a08a;flex:1.5" title="正常 18.5-23.9"></span><span style="background:#d99a1e" title="超重 24-27.9"></span><span style="background:#dc4c4c" title="肥胖 ≥28"></span><i id="pointer" style="position:absolute;top:-4px;width:3px;height:18px;border-radius:2px;background:var(--text);box-shadow:0 0 0 2px var(--surface);left:0;transition:left .2s;"></i></div>
+    <div class="muted" style="display:flex;justify-content:space-between;font-size:11px;"><span>偏瘦 &lt;18.5</span><span>正常 18.5–23.9</span><span>超重 24–27.9</span><span>肥胖 ≥28</span></div>
+    <div id="bmi-text" class="muted" style="margin-top:8px;"></div>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function run(){
+    var age=Number($('age').value), h=Number($('h').value)/100, w=Number($('w').value), sex=$('sex').value, act=Number($('act').value);
+    if(!(age>0&&h>0&&w>0))return;
+    var bmi=w/(h*h);
+    var cat=bmi<18.5?'偏瘦':bmi<24?'正常':bmi<28?'超重':'肥胖';
+    var bmr=10*w+6.25*h*100-5*age+(sex==='m'?5:-161);
+    var tdee=bmr*act;
+    var lo=18.5*h*h, hi=23.9*h*h;
+    var pairs=[
+      ['BMI 指数',bmi.toFixed(1),cat],
+      ['基础代谢 BMR',Math.round(bmr)+' kcal/天','静息消耗'],
+      ['每日消耗 TDEE',Math.round(tdee)+' kcal/天','含活动系数'],
+      ['减脂参考摄入',Math.round(tdee*0.85)+' kcal/天','约 -15% 热量'],
+      ['理想体重区间',lo.toFixed(1)+' – '+hi.toFixed(1)+' kg','BMI 18.5–23.9']
+    ];
+    $('cards').innerHTML=pairs.map(function(p){return '<div><label>'+p[0]+'</label><strong>'+p[1]+'</strong><span class="muted">'+p[2]+'</span></div>';}).join('');
+    var pos=Math.max(0,Math.min(100,(bmi-14)/(34-14)*100));
+    $('pointer').style.left='calc('+pos+'% - 1.5px)';
+    $('bmi-text').innerHTML='当前 BMI <span style="color:var(--accent);font-weight:600;">'+bmi.toFixed(1)+'</span> → '+cat;
+  }
+  ['sex','age','h','w','act'].forEach(function(k){$(k).addEventListener('input',run);$(k).addEventListener('change',run);});
+  run();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

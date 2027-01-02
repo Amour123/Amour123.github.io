@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV 数据看板</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>CSV 数据看板</h1><p>粘贴 CSV 自动生成数值列统计与图表</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="field"><label for="data">CSV 数据（首行为表头）</label><textarea id="data" style="min-height:120px;"></textarea></div>
+  <div class="row">
+    <label class="muted">数值列</label><select id="col" style="padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"></select>
+    <label class="muted">图表</label><select id="type" style="padding:7px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"><option value="bar">柱状</option><option value="line">折线</option></select>
+    <button class="btn" id="run" type="button">生成</button>
+  </div>
+</section>
+
+<section class="panel"><div class="row" id="cards" style="align-items:stretch;"></div></section>
+<section class="panel"><div id="chart" style="overflow:auto;"></div></section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  function parseCsv(s){
+    var rows=[],row=[],cur='',q=false;
+    s=s.replace(/^\uFEFF/,'');
+    for(var i=0;i<s.length;i++){
+      var c=s[i];
+      if(q){ if(c==='"'&&s[i+1]==='"'){cur+='"';i++;} else if(c==='"')q=false; else cur+=c; }
+      else { if(c==='"')q=true; else if(c===','){row.push(cur);cur='';} else if(c==='\n'){row.push(cur);rows.push(row);row=[];cur='';} else if(c!=='\r')cur+=c; }
+    }
+    row.push(cur); rows.push(row);
+    return rows.filter(function(r){return !(r.length===1&&!r[0].trim());});
+  }
+  function esc(s){ return TB.el('span','',s).textContent; }
+  var headers=[], body=[], numeric=[];
+  function analyze(){
+    var rows = parseCsv($('data').value);
+    if(rows.length<2) return;
+    headers = rows[0]; body = rows.slice(1);
+    numeric = headers.map(function(h,c){
+      var vals = body.map(function(r){ return parseFloat(r[c]); }).filter(function(v){return !isNaN(v);});
+      return {name:h, col:c, vals:vals};
+    }).filter(function(x){ return x.vals.length >= Math.max(1, body.length*0.6); });
+    var sel=$('col'); var prev=sel.value; sel.innerHTML='';
+    numeric.forEach(function(n){ var o=TB.el('option','',n.name); o.value=n.col; sel.appendChild(o); });
+    if (numeric.some(function(n){return String(n.col)===prev;})) sel.value=prev;
+    var cards=$('cards'); cards.innerHTML='';
+    cards.appendChild(TB.el('strong','',body.length+' 行 × '+headers.length+' 列'));
+    numeric.forEach(function(n){
+      var sum=n.vals.reduce(function(a,b){return a+b;},0);
+      var card=TB.el('div','panel'); card.style.cssText='flex:1;min-width:150px;margin:0;padding:10px 12px;';
+      card.appendChild(TB.el('strong','',n.name));
+      card.appendChild(TB.el('div','muted','均值 '+(sum/n.vals.length).toFixed(2)+' · 总和 '+sum.toFixed(2)));
+      card.appendChild(TB.el('div','muted','最大 '+Math.max.apply(null,n.vals)+' · 最小 '+Math.min.apply(null,n.vals)));
+      cards.appendChild(card);
+    });
+    draw();
+  }
+  function draw(){
+    var colIdx = +$('col').value, labels = body.map(function(r,i){return r[0]||(i+1);});
+    var vals = body.map(function(r){return parseFloat(r[colIdx])||0;});
+    var max = Math.max.apply(null, vals.concat([1])), min = Math.min.apply(null, vals.concat([0]));
+    var W=760,H=320,x0=50,y0=30,cw=W-80,ch=H-70,step=cw/Math.max(1,vals.length);
+    var s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="100%" style="max-width:'+W+'px;">';
+    for(var g=0;g<=4;g++){
+      var gy=y0+ch*g/4;
+      s+='<line x1="'+x0+'" y1="'+gy+'" x2="'+(x0+cw)+'" y2="'+gy+'" stroke="var(--border)"/>';
+      s+='<text x="'+(x0-6)+'" y="'+(gy+4)+'" text-anchor="end" font-size="11" fill="var(--muted-foreground)">'+(max-(max-min)*g/4).toFixed(1)+'</text>';
+    }
+    var Y=function(v){return y0+ch*(max-v)/(max-min||1);};
+    if($('type').value==='bar'){
+      vals.forEach(function(v,i){
+        var y=Y(Math.max(min,v));
+        s+='<rect x="'+(x0+step*i+step*0.15)+'" y="'+y+'" width="'+(step*0.7)+'" height="'+(y0+ch-y)+'" rx="3" fill="var(--viz-series-1)"><title>'+esc(labels[i])+': '+v+'</title></rect>';
+      });
+    } else {
+      s+='<polyline fill="none" stroke="var(--viz-series-1)" stroke-width="2.5" points="'+vals.map(function(v,i){return (x0+step*(i+0.5))+','+Y(v);}).join(' ')+'"/>';
+      vals.forEach(function(v,i){ s+='<circle cx="'+(x0+step*(i+0.5))+'" cy="'+Y(v)+'" r="4" fill="var(--viz-series-1)"><title>'+esc(labels[i])+': '+v+'</title></circle>'; });
+    }
+    vals.forEach(function(_,i){ s+='<text x="'+(x0+step*(i+0.5))+'" y="'+(H-14)+'" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">'+esc(String(labels[i]).slice(0,8))+'</text>'; });
+    $('chart').innerHTML=s+'</svg>';
+  }
+  ['data','col','type'].forEach(function(id){ $(id).addEventListener('input', function(){ if(id==='data') analyze(); else draw(); }); });
+  $('run').addEventListener('click', analyze);
+  $('data').value='日期,订单,金额\n周一,12,1200\n周二,18,1850\n周三,15,1480\n周四,24,2360\n周五,31,3120\n周六,27,2690\n周日,20,1980';
+  analyze();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

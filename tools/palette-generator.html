@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配色方案生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+  .sw{border-radius:12px;overflow:hidden;border:1px solid var(--border);cursor:pointer;transition:transform .18s;}
+  .sw:hover{transform:translateY(-3px);}
+  .sw-color{height:96px;}
+  .sw-info{padding:8px 10px;font-size:11px;font-family:ui-monospace,monospace;background:var(--surface);}
+  .sw-info b{display:block;font-size:12px;}
+  .preview-cont{margin-top:14px;padding:16px;border-radius:12px;border:1px solid var(--border);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>配色方案生成器</h1><p>HSL 和谐配色（单色/邻近/互补/三元/分裂互补），WCAG 对比度与 CSS 变量导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="align-items:flex-end;">
+    <div class="field" style="flex:1 1 140px;"><label>基准色</label><input id="base" type="color" value="#2f6feb" style="height:40px;padding:3px;cursor:pointer;"></div>
+    <div class="field" style="flex:1 1 120px;"><label>方案</label><select id="scheme"><option value="analogous">邻近色</option><option value="mono">单色阶</option><option value="complement" selected>互补色</option><option value="triadic">三元色</option><option value="split">分裂互补</option></select></div>
+    <button class="btn" id="random" type="button">随机基准色</button>
+    <button class="btn ghost" id="copy" type="button">复制 CSS 变量</button>
+  </div>
+  <div class="swatches" id="swatches"></div>
+  <div class="preview-cont" id="preview"></div>
+  <div class="muted" id="status" style="margin-top:10px;"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function hsl2hex(h,s,l){
+    h=((h%360)+360)%360;s/=100;l/=100;
+    var c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs((h/60)%2-1)), m=l-c/2;
+    var r=0,g=0,b=0;
+    if(h<60){r=c;g=x;}else if(h<120){r=x;g=c;}else if(h<180){g=c;b=x;}
+    else if(h<240){g=x;b=c;}else if(h<300){r=x;b=c;}else{r=c;b=x;}
+    return '#'+[r,g,b].map(function(v){return Math.round((v+m)*255).toString(16).padStart(2,'0');}).join('');
+  }
+  function hex2hsl(hex){
+    var r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
+    var max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,l=(max+min)/2,h=0,s=d===0?0:d/(1-Math.abs(2*l-1));
+    if(d){if(max===r)h=60*((g-b)/d%6);else if(max===g)h=60*((b-r)/d+2);else h=60*((r-g)/d+4);}
+    return [((h%360)+360)%360,Math.round(s*100),Math.round(l*100)];
+  }
+  function lum(hex){
+    var a=[1,3,5].map(function(i){var v=parseInt(hex.slice(i,i+2),16)/255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);});
+    return a[0]*.2126+a[1]*.7152+a[2]*.0722;
+  }
+  function contrast(a,b){var x=lum(a),y=lum(b);return ((Math.max(x,y)+.05)/(Math.min(x,y)+.05)).toFixed(2);}
+  function generate(){
+    var H=hex2hsl($('base').value), scheme=$('scheme').value, offsets;
+    if(scheme==='mono')offsets=[0,0,0,0,0];
+    else if(scheme==='analogous')offsets=[-40,-20,0,20,40];
+    else if(scheme==='complement')offsets=[-24,0,24,180,204];
+    else if(scheme==='triadic')offsets=[0,30,120,150,240];
+    else offsets=[0,30,150,180,210];
+    var list=offsets.map(function(o,i){
+      var h=H[0]+o, s=scheme==='mono'?H[1]:Math.min(92,Math.max(38,H[1])), l=scheme==='mono'?[92,76,60,44,28][i]:[76,64,52,40,28][i];
+      return hsl2hex(h,s,l);
+    });
+    $('swatches').innerHTML=list.map(function(c){
+      var fg=lum(c)>.45?'#141821':'#ffffff';
+      return '<div class="sw" data-c="'+c+'" title="点击复制"><div class="sw-color" style="background:'+c+';color:'+fg+';display:grid;place-items:center;font-weight:700;font-size:13px;">'+contrast(c,fg)+':1</div><div class="sw-info"><b>'+c+'</b>白字 '+contrast(c,'#ffffff')+' · 黑字 '+contrast(c,'#141821')+'</div></div>';
+    }).join('');
+    var main=list[2];
+    $('preview').style.background=main;
+    $('preview').style.color=lum(main)>.45?'#141821':'#ffffff';
+    $('preview').innerHTML='<div style="font-size:18px;font-weight:700;">界面预览 · '+main+'</div><p style="opacity:.82;margin:6px 0 12px;">这是一段用于检验配色可读性的正文示例文字，包含按钮、标签与卡片层次。</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><span style="padding:7px 14px;border-radius:9px;background:'+list[0]+';color:'+(lum(list[0])>.45?'#141821':'#fff')+'">主按钮</span><span style="padding:7px 14px;border-radius:9px;background:'+list[4]+';color:'+(lum(list[4])>.45?'#141821':'#fff')+'">强调色</span></div>';
+    $('status').textContent='点击任意色块复制 HEX · 数值为 WCAG 对比度';
+  }
+  $('swatches').addEventListener('click',function(e){
+    var sw=e.target.closest('.sw');if(sw)TB.copy(sw.dataset.c,null);
+  });
+  $('base').addEventListener('input',generate);
+  $('scheme').addEventListener('change',generate);
+  $('random').addEventListener('click',function(){$('base').value=hsl2hex(Math.random()*360,60+Math.random()*30,45+Math.random()*15);generate();});
+  $('copy').addEventListener('click',function(){
+    var vars=Array.from($('swatches').children).map(function(s,i){return '  --palette-'+(i+1)+': '+s.dataset.c+';';}).join('\n');
+    TB.copy(':root {\n'+vars+'\n}',this);
+  });
+  generate();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

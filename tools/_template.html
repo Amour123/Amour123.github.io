@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新工具</title>
+  <link rel="stylesheet" href="../assets/shell.css?v=7">
+  <script>
+    (function () {
+      var t = localStorage.getItem('site-theme');
+      if (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+      if (t) document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+</head>
+<body>
+  <main class="tool-shell">
+    <header class="tool-header">
+      <div>
+        <h1>工具名称</h1>
+        <p>一句话说明这个工具做什么</p>
+      </div>
+      <a class="back-link" href="../index.html">← 返回目录</a>
+    </header>
+
+    <section class="panel">
+      <div class="field">
+        <label for="input">输入</label>
+        <textarea id="input" placeholder="在这里输入内容..."></textarea>
+      </div>
+      <div class="row">
+        <button class="btn" id="run" type="button">处理</button>
+        <button class="btn ghost" id="clear" type="button">清空</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="field">
+        <label for="output">输出</label>
+        <textarea id="output" readonly placeholder="处理结果"></textarea>
+      </div>
+      <span class="muted" id="status">就绪</span>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var input = document.getElementById('input');
+      var output = document.getElementById('output');
+      var status = document.getElementById('status');
+
+      function run() {
+        var text = input.value;
+        output.value = text;
+        status.textContent = '已处理 ' + text.length + ' 个字符';
+      }
+
+      document.getElementById('run').addEventListener('click', run);
+      document.getElementById('clear').addEventListener('click', function () {
+        input.value = '';
+        output.value = '';
+        status.textContent = '就绪';
+        input.focus();
+      });
+      input.addEventListener('input', run);
+    })();
+  </script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

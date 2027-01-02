@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>颜色工具</title>
+  <link rel="stylesheet" href="../assets/shell.css?v=7">
+  <script>(function(){var t=localStorage.getItem('site-theme');if(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <main class="tool-shell">
+    <header class="tool-header">
+      <div><h1>颜色工具</h1><p>HEX / RGB / HSL 互转、明度色阶与 WCAG 对比度检测</p></div>
+      <a class="back-link" href="../index.html">← 返回目录</a>
+    </header>
+
+    <section class="panel">
+      <div class="row" style="margin-bottom:14px;">
+        <input type="color" id="picker" value="#2f6feb" style="width:52px;height:38px;padding:2px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
+        <input id="text" value="#2f6feb" placeholder="#RRGGBB / rgb() / hsl()" style="flex:1;min-width:180px;padding:8px 11px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;">
+        <span class="muted" id="err"></span>
+      </div>
+      <div id="swatch" style="height:64px;border-radius:8px;border:1px solid var(--border);"></div>
+      <div class="grid-2" style="margin-top:14px;">
+        <div><span class="muted">HEX</span><div id="hex" style="font-family:ui-monospace,monospace;font-size:15px;"></div></div>
+        <div><span class="muted">RGB</span><div id="rgb" style="font-family:ui-monospace,monospace;font-size:15px;"></div></div>
+        <div><span class="muted">HSL</span><div id="hsl" style="font-family:ui-monospace,monospace;font-size:15px;"></div></div>
+        <div><span class="muted">相对亮度</span><div id="lum" style="font-family:ui-monospace,monospace;font-size:15px;"></div></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">明度色阶</h2>
+      <div id="shades" style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;"></div>
+    </section>
+
+    <section class="panel">
+      <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">WCAG 对比度检测</h2>
+      <div class="row" style="margin-bottom:12px;">
+        <label class="muted">前景</label>
+        <input type="color" id="fg" value="#ffffff" style="width:44px;height:34px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+        <label class="muted">背景</label>
+        <input type="color" id="bg" value="#2f6feb" style="width:44px;height:34px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+        <button class="btn ghost" id="swap" type="button">交换</button>
+        <button class="btn ghost" id="use-main" type="button">用上方颜色作背景</button>
+      </div>
+      <div id="preview" style="padding:18px;border-radius:8px;border:1px solid var(--border);margin-bottom:10px;">
+        <div style="font-size:18px;font-weight:600;">示例标题文字 Aa</div>
+        <div style="font-size:13px;">正文示例文字 The quick brown fox 123</div>
+      </div>
+      <div class="row" id="contrast"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      function clamp(n) { return Math.max(0, Math.min(255, Math.round(n))); }
+      function parse(str) {
+        var s = str.trim().toLowerCase();
+        var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(s);
+        if (m) {
+          var h = m[1];
+          if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+          return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+        }
+        m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(s);
+        if (m) return [clamp(+m[1]), clamp(+m[2]), clamp(+m[3])];
+        m = /^hsla?\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%/.exec(s);
+        if (m) return hslToRgb(+m[1], +m[2]/100, +m[3]/100);
+        return null;
+      }
+      function hslToRgb(h, s, l) {
+        var c = (1 - Math.abs(2*l - 1)) * s;
+        var x = c * (1 - Math.abs((h / 60) % 2 - 1));
+        var m = l - c / 2;
+        var r = 0, g = 0, b = 0;
+        if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; }
+        else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; }
+        else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+        return [clamp((r+m)*255), clamp((g+m)*255), clamp((b+m)*255)];
+      }
+      function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        var max = Math.max(r,g,b), min = Math.min(r,g,b), d = max - min;
+        var h = 0, s = 0, l = (max + min) / 2;
+        if (d) {
+          s = d / (1 - Math.abs(2*l - 1));
+          if (max === r) h = ((g - b) / d) % 6;
+          else if (max === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+          h = (h * 60 + 360) % 360;
+        }
+        return [Math.round(h), Math.round(s*100), Math.round(l*100)];
+      }
+      function toHex(c) {
+        return '#' + c.map(function (v) { return v.toString(16).padStart(2, '0'); }).join('').toUpperCase();
+      }
+      function lum(c) {
+        var a = c.map(function (v) {
+          v /= 255;
+          return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126*a[0] + 0.7152*a[1] + 0.0722*a[2];
+      }
+      function ratio(c1, c2) {
+        var l1 = lum(c1), l2 = lum(c2);
+        return (Math.max(l1,l2) + 0.05) / (Math.min(l1,l2) + 0.05);
+      }
+      function grade(r) {
+        return '正文 AA ' + (r >= 4.5 ? '通过' : '未过') + ' · AAA ' + (r >= 7 ? '通过' : '未过') +
+               ' · 大字 AA ' + (r >= 3 ? '通过' : '未过');
+      }
+      function tag(t, cls) {
+        var s = document.createElement('span');
+        s.className = 'tag';
+        if (cls) s.style.cssText = cls;
+        s.textContent = t;
+        return s;
+      }
+
+      var picker = document.getElementById('picker');
+      var text = document.getElementById('text');
+      var err = document.getElementById('err');
+      var fg = document.getElementById('fg');
+      var bg = document.getElementById('bg');
+
+      function setMain(c) {
+        var hex = toHex(c);
+        var hsl = rgbToHsl(c[0], c[1], c[2]);
+        picker.value = hex.toLowerCase();
+        text.value = hex;
+        err.textContent = '';
+        document.getElementById('swatch').style.background = hex;
+        document.getElementById('hex').textContent = hex;
+        document.getElementById('rgb').textContent = 'rgb(' + c.join(', ') + ')';
+        document.getElementById('hsl').textContent = 'hsl(' + hsl[0] + ', ' + hsl[1] + '%, ' + hsl[2] + '%)';
+        document.getElementById('lum').textContent = lum(c).toFixed(4);
+
+        var shades = document.getElementById('shades');
+        shades.innerHTML = '';
+        [-40, -25, -10, 0, 10, 25, 40].forEach(function (delta) {
+          var shifted = c.map(function (v) { return clamp(v + delta * 2.55); });
+          var cell = document.createElement('div');
+          cell.style.cssText = 'height:42px;border-radius:6px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font:11px ui-monospace,monospace;';
+          cell.style.background = toHex(shifted);
+          cell.style.color = lum(shifted) > 0.4 ? '#111' : '#fff';
+          cell.textContent = (delta > 0 ? '+' : '') + delta + '%';
+          shades.appendChild(cell);
+        });
+        renderContrast();
+      }
+
+      function renderContrast() {
+        var c1 = parse(fg.value), c2 = parse(bg.value);
+        var r = ratio(c1, c2);
+        var preview = document.getElementById('preview');
+        preview.style.background = bg.value;
+        preview.style.color = fg.value;
+        var box = document.getElementById('contrast');
+        box.innerHTML = '';
+        box.appendChild(tag('对比度 ' + r.toFixed(2) + ' : 1', 'font-weight:600;padding:3px 10px;'));
+        box.appendChild(tag(grade(r)));
+        box.appendChild(tag(r >= 4.5 ? 'AA 达标' : 'AA 不达标', r >= 4.5 ? 'background:var(--ok-bg);color:var(--ok-text);' : 'background:var(--wip-bg);color:var(--wip-text);'));
+      }
+
+      picker.addEventListener('input', function () { setMain(parse(picker.value)); });
+      text.addEventListener('input', function () {
+        var c = parse(text.value);
+        if (c) setMain(c); else err.textContent = '格式无法识别';
+      });
+      fg.addEventListener('input', renderContrast);
+      bg.addEventListener('input', renderContrast);
+      document.getElementById('use-main').addEventListener('click', function () { bg.value = picker.value; renderContrast(); });
+      document.getElementById('swap').addEventListener('click', function () {
+        var t = fg.value; fg.value = bg.value; bg.value = t; renderContrast();
+      });
+
+      setMain(parse('#2F6FEB'));
+    })();
+  </script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

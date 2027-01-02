@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV ↔ JSON</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>CSV ↔ JSON</h1><p>支持引号、转义双引号与换行字段，双向转换与文件导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn active-dir" data-dir="c2j" type="button">CSV → JSON</button>
+    <button class="btn ghost active-dir" data-dir="j2c" type="button">JSON → CSV</button>
+    <button class="btn ghost" id="download" type="button">下载结果</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="input">输入</label><textarea id="input" spellcheck="false" style="min-height:220px;"></textarea></div>
+    <div class="field"><label for="output">输出</label><textarea id="output" readonly spellcheck="false" style="min-height:220px;"></textarea></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">表格预览</strong><span class="muted" id="info"></span></div>
+  <div style="overflow:auto;max-height:300px;border:1px solid var(--border);border-radius:8px;" id="preview"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var dir = 'c2j', table = [];
+  function parseCsv(s){
+    var rows=[], row=[], cur='', inQ=false;
+    s = s.replace(/^\uFEFF/,'');
+    for (var i=0;i<s.length;i++){
+      var c=s[i];
+      if (inQ) {
+        if (c==='"' && s[i+1]==='"') { cur+='"'; i++; }
+        else if (c==='"') inQ=false;
+        else cur+=c;
+      } else {
+        if (c==='"') inQ=true;
+        else if (c===',') { row.push(cur); cur=''; }
+        else if (c==='\n') { row.push(cur); rows.push(row); row=[]; cur=''; }
+        else if (c!=='\r') cur+=c;
+      }
+    }
+    row.push(cur); rows.push(row);
+    return rows.filter(function(r){ return !(r.length===1 && r[0]===''); });
+  }
+  function escCsv(v){
+    var s = v===null||v===undefined ? '' : typeof v==='object' ? JSON.stringify(v) : String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+  }
+  function preview(head, body){
+    table = [head].concat(body);
+    var h = '<table style="width:100%;border-collapse:collapse;font-size:12px;font-family:ui-monospace,monospace;"><thead><tr>';
+    head.forEach(function(c){ h += '<th style="padding:6px 8px;border-bottom:1px solid var(--border);background:var(--surface-alt);text-align:left;">'+TB.el('span','',c).textContent+'</th>'; });
+    h += '</tr></thead><tbody>';
+    body.slice(0,300).forEach(function(r){
+      h += '<tr>';
+      head.forEach(function(_,i){ h += '<td style="padding:5px 8px;border-bottom:1px solid var(--border);">'+TB.el('span','',r[i]===undefined?'':r[i]).textContent+'</td>'; });
+      h += '</tr>';
+    });
+    $('preview').innerHTML = h + '</tbody></table>';
+    $('info').textContent = body.length + ' 行 × ' + head.length + ' 列' + (body.length>300?'（预览前 300 行）':'');
+  }
+  function run(){
+    var s = $('input').value;
+    try {
+      if (dir === 'c2j') {
+        var rows = parseCsv(s);
+        if (!rows.length) { $('output').value=''; preview([],[]); return; }
+        var head = rows[0], body = rows.slice(1).map(function(r){
+          var o = {};
+          head.forEach(function(k,i){ o[k] = r[i] === undefined ? '' : r[i]; });
+          return o;
+        });
+        $('output').value = JSON.stringify(body, null, 2);
+        preview(head, rows.slice(1));
+      } else {
+        var arr = JSON.parse(s);
+        if (!Array.isArray(arr)) throw new Error('JSON 顶层需要是数组');
+        var cols = [];
+        arr.forEach(function(o){ if(o && typeof o==='object') Object.keys(o).forEach(function(k){ if(cols.indexOf(k)<0) cols.push(k); }); });
+        if (!cols.length && arr.length) cols = ['value'];
+        var lines = [cols.map(escCsv).join(',')];
+        arr.forEach(function(o){
+          lines.push(cols.map(function(k){ return escCsv(typeof o==='object'&&o!==null ? o[k] : o); }).join(','));
+        });
+        $('output').value = lines.join('\n');
+        preview(cols, arr.map(function(o){ return cols.map(function(k){ return typeof o==='object'&&o!==null ? o[k] : o; }); }));
+      }
+      TB.status('status','转换完成');
+    } catch(e) { TB.status('status','转换失败：'+e.message,true); $('output').value=''; }
+  }
+  document.querySelectorAll('.active-dir').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.active-dir').forEach(function(x){ x.classList.add('ghost'); });
+      b.classList.remove('ghost');
+      dir = b.getAttribute('data-dir');
+      $('input').value = dir === 'c2j'
+        ? 'name,role,note\nAda,工程师,"含逗号, 和 ""引号"""\nBob,产品,普通文本'
+        : '[{"name":"Ada","role":"工程师"},{"name":"Bob","role":"产品"}]';
+      run();
+    });
+  });
+  $('input').addEventListener('input', run);
+  $('download').addEventListener('click', function(){
+    if (!$('output').value) return;
+    TB.download(dir==='c2j' ? 'result.json' : 'result.csv', new Blob(['\uFEFF' + $('output').value], {type:'text/plain;charset=utf-8'}));
+  });
+  $('input').value = 'name,role,note\nAda,工程师,"含逗号, 和 ""引号"""\nBob,产品,普通文本';
+  run();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

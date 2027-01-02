@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分数精确计算器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .expr{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.04em;}
+  .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;}
+  .keys button{padding:10px 4px;border-radius:9px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;font-size:13px;font-family:ui-monospace,monospace;}
+  .keys button:hover{border-color:var(--accent);color:var(--accent);}
+  .grid-2{grid-template-columns:1.2fr .8fr;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>分数精确计算器</h1><p>BigInt 有理数四则运算，全程精确约分，支持带分数与无限循环小数展开</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="expr">表达式（整数、分数如 3/4、括号与 + - * /）</label><input id="expr" class="expr" value="3/4 + 5/6 * (2 - 1/3)" spellcheck="false"></div>
+  <div class="row"><button class="btn" id="run" type="button">计算</button><button class="btn ghost" id="copy" type="button">复制结果</button><span class="muted" id="status"></span></div>
+  <div class="keys" id="keys" style="margin-top:14px;"></div>
+</section>
+<section class="panel">
+  <div class="grid-2">
+    <div>
+      <strong>精确结果</strong>
+      <div id="result" class="expr" style="margin-top:8px;color:var(--accent);word-break:break-all;">—</div>
+      <div id="mixed" class="muted" style="margin-top:6px;"></div>
+    </div>
+    <div>
+      <strong>小数展开</strong>
+      <div id="decimal" style="margin-top:8px;font-family:ui-monospace,monospace;word-break:break-all;"></div>
+      <div id="meta" class="muted" style="margin-top:6px;"></div>
+    </div>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function gcd(a,b){a=a<0n?-a:a;b=b<0n?-b:b;while(b){var t=a%b;a=b;b=t;}return a||1n;}
+  function rat(n,d){if(d===0n)throw new Error('除数为零');if(d<0n){n=-n;d=-d;}var g=gcd(n,d);return {n:n/g,d:d/g};}
+  function add(a,b){return rat(a.n*b.d+b.n*a.d,a.d*b.d);}
+  function sub(a,b){return rat(a.n*b.d-b.n*a.d,a.d*b.d);}
+  function mul(a,b){return rat(a.n*b.n,a.d*b.d);}
+  function div(a,b){if(b.n===0n)throw new Error('除数为零');return rat(a.n*b.d,a.d*b.n);}
+  function parse(s){
+    var i=0;
+    function ws(){while(i<s.length&&/\s/.test(s[i]))i++;}
+    function factor(){
+      ws();var sign=1n;
+      if(s[i]==='+'){i++;}else if(s[i]==='-'){sign=-1n;i++;}
+      ws();
+      if(s[i]==='('){i++;var v=expr();ws();if(s[i]!==')')throw new Error('缺少右括号');i++;return {n:sign*v.n,d:v.d};}
+      var m=/^\d+(\/\d+)?/.exec(s.slice(i));
+      if(!m)throw new Error('位置 '+i+' 语法错误');
+      i+=m[0].length;
+      if(m[0].indexOf('/')!==-1){var p=m[0].split('/');return rat(sign*BigInt(p[0]),BigInt(p[1]));}
+      return {n:sign*BigInt(m[0]),d:1n};
+    }
+    function term(){var v=factor();while(true){ws();if(s[i]==='*'||s[i]==='/'){var op=s[i++];var r=factor();v=op==='*'?mul(v,r):div(v,r);}else break;}return v;}
+    function expr(){var v=term();while(true){ws();if(s[i]==='+'||s[i]==='-'){var op=s[i++];var r=term();v=op==='+'?add(v,r):sub(v,r);}else break;}return v;}
+    var res=expr();ws();if(i<s.length)throw new Error('多余字符：'+s.slice(i));
+    return res;
+  }
+  function decimal(r,limit){
+    var neg=r.n<0n,n=neg?-r.n:r.n;
+    var intPart=n/r.d, rem=n%r.d;
+    if(rem===0n)return (neg?'-':'')+intPart.toString();
+    var out='',seen={},idx=0,repeatFrom=-1;
+    while(rem!==0n&&idx<limit){
+      if(seen[rem.toString()]!==undefined){repeatFrom=seen[rem.toString()];break;}
+      seen[rem.toString()]=idx;
+      rem*=10n;
+      out+=(rem/r.d).toString();
+      rem%=r.d;idx++;
+    }
+    var frac=repeatFrom>=0?out.slice(0,repeatFrom)+'('+out.slice(repeatFrom)+')':out+(rem!==0n?'…':'');
+    return (neg?'-':'')+intPart+'.'+frac;
+  }
+  function run(){
+    try{
+      var r=parse($('expr').value);
+      $('result').textContent=r.d===1n?r.n.toString():r.n+'/'+r.d;
+      var n=r.n<0n?-r.n:r.n, w=r.n<0n?'-':'';
+      $('mixed').textContent=r.d===1n?'整数':(n>=r.d?w+(n/r.d)+' '+(n%r.d)+'/'+r.d:'真分数');
+      $('decimal').textContent=decimal(r,60);
+      var isTerminating=(function(){var d=r.d;while(d%2n===0n)d/=2n;while(d%5n===0n)d/=5n;return d===1n;})();
+      $('meta').textContent='分母 '+r.d+' · '+(isTerminating?'有限小数':'循环小数');
+      TB.status('status','精确计算完成');
+    }catch(e){TB.status('status','错误：'+e.message,true);$('result').textContent='—';}
+  }
+  ['7','8','9','÷','(',')','C','4','5','6','×','1/2','1/3','1','2','3','-','3/4','0','.','+','=','⌫'].forEach(function(k){
+    var b=document.createElement('button');b.type='button';b.textContent=k;
+    b.addEventListener('click',function(){
+      var e=$('expr');
+      if(k==='C')e.value='';else if(k==='⌫')e.value=e.value.slice(0,-1);
+      else if(k==='÷')e.value+='/';else if(k==='×')e.value+='*';
+      else if(k==='=')run();else e.value+=k;
+      e.focus();
+    });
+    $('keys').appendChild(b);
+  });
+  $('run').addEventListener('click',run);
+  $('expr').addEventListener('keydown',function(e){if(e.key==='Enter')run();});
+  $('copy').addEventListener('click',function(){TB.copy($('result').textContent,this);});
+  run();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

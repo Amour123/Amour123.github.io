@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>白噪音发生器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .viz{width:100%;height:96px;display:block;border-radius:10px;background:var(--bg);border:1px solid var(--border);}
+  .pads{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;}
+  .pad{padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;text-align:center;transition:.16s;}
+  .pad:hover{border-color:var(--accent);}
+  .pad.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 10%,transparent);}
+  .pad b{display:block;font-size:14px;margin-bottom:3px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>白噪音发生器</h1><p>Web Audio 实时合成白/粉红/棕噪音与雨声，专注、助眠与屏蔽环境噪声</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="pads" id="pads"></div>
+  <canvas id="viz" class="viz" style="margin-top:14px;"></canvas>
+  <div class="row" style="margin-top:14px;">
+    <label class="muted">音量 <input id="vol" type="range" min="0" max="100" value="35" style="width:140px"> <span id="volv">35%</span></label>
+    <label class="muted">定时关闭 <select id="timer" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="0">不限时</option><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></label>
+    <button class="btn" id="toggle" type="button">▶ 开始播放</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var kinds=[
+    {id:'white',name:'白噪音',desc:'均匀频谱'},
+    {id:'pink',name:'粉红噪音',desc:'柔和自然'},
+    {id:'brown',name:'棕噪音',desc:'低频沉稳'},
+    {id:'rain',name:'模拟雨声',desc:'滤波沙沙声'}
+  ];
+  var current='pink', ctx=null, gain=null, source=null, analyser=null, timer=null, raf=0;
+  kinds.forEach(function(k){
+    var b=document.createElement('div');b.className='pad'+(k.id===current?' on':'');b.dataset.id=k.id;
+    b.innerHTML='<b>'+k.name+'</b><span class="muted">'+k.desc+'</span>';
+    b.addEventListener('click',function(){
+      current=k.id;
+      document.querySelectorAll('.pad').forEach(function(x){x.classList.toggle('on',x.dataset.id===current);});
+      if(ctx)buildSource();
+    });
+    $('pads').appendChild(b);
+  });
+  function makeBuffer(){
+    var len=ctx.sampleRate*4, buf=ctx.createBuffer(1,len,ctx.sampleRate), d=buf.getChannelData(0);
+    var b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,last=0;
+    for(var i=0;i<len;i++){
+      var w=Math.random()*2-1;
+      if(current==='white')d[i]=w*0.35;
+      else if(current==='pink'){
+        b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.96900*b2+w*.1538520;
+        b3=.86650*b3+w*.3104856;b4=.55000*b4+w*.5329522;b5=-.7616*b5-w*.0168980;
+        d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.05;b6=w*.115926;
+      } else if(current==='brown'){
+        last=(last+.02*w)/1.02;d[i]=last*3.2;
+      } else {
+        last=(last+.03*w)/1.03;d[i]=(last*2.4+w*.12)*.6;
+      }
+    }
+    return buf;
+  }
+  function buildSource(){
+    if(source){try{source.stop();source.disconnect();}catch(e){}}
+    source=ctx.createBufferSource();
+    source.buffer=makeBuffer();source.loop=true;
+    var node=source;
+    if(current==='rain'){
+      var filter=ctx.createBiquadFilter();filter.type='bandpass';filter.frequency.value=1400;filter.Q.value=.45;
+      source.connect(filter);node=filter;
+    }
+    node.connect(gain);
+    source.start();
+  }
+  function draw(){
+    raf=requestAnimationFrame(draw);
+    var c=$('viz'),g=c.getContext('2d');
+    c.width=c.clientWidth;c.height=c.clientHeight;
+    g.clearRect(0,0,c.width,c.height);
+    var st=getComputedStyle(document.documentElement);
+    g.fillStyle=st.getPropertyValue('--bg').trim()||'#fff';g.fillRect(0,0,c.width,c.height);
+    g.strokeStyle=st.getPropertyValue('--accent').trim()||'#2f6feb';g.lineWidth=2;g.beginPath();
+    if(analyser){
+      var arr=new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteTimeDomainData(arr);
+      for(var i=0;i<arr.length;i++){var x=i/(arr.length-1)*c.width,y=arr[i]/255*c.height;if(i===0)g.moveTo(x,y);else g.lineTo(x,y);}
+    }else{g.moveTo(0,c.height/2);g.lineTo(c.width,c.height/2);}
+    g.stroke();
+  }
+  function stop(){
+    clearTimeout(timer);timer=null;
+    if(source){try{source.stop();source.disconnect();}catch(e){}source=null;}
+    if(ctx){ctx.close();ctx=null;}
+    gain=null;analyser=null;
+    $('toggle').textContent='▶ 开始播放';
+    TB.status('status','已停止');
+  }
+  $('toggle').addEventListener('click',function(){
+    if(ctx){stop();return;}
+    try{
+      ctx=new (window.AudioContext||window.webkitAudioContext)();
+      gain=ctx.createGain();gain.gain.value=Number($('vol').value)/100*.6;
+      analyser=ctx.createAnalyser();analyser.fftSize=1024;
+      gain.connect(analyser);analyser.connect(ctx.destination);
+      buildSource();
+      $('toggle').textContent='■ 停止播放';
+      TB.status('status','正在播放：'+kinds.filter(function(k){return k.id===current;})[0].name);
+      var mins=Number($('timer').value);
+      if(mins>0)timer=setTimeout(stop,mins*60000);
+      draw();
+    }catch(e){TB.status('status','音频初始化失败：'+e.message,true);}
+  });
+  $('vol').addEventListener('input',function(){
+    $('volv').textContent=this.value+'%';
+    if(gain)gain.gain.value=Number(this.value)/100*.6;
+  });
+  $('timer').addEventListener('change',function(){
+    clearTimeout(timer);timer=null;
+    var mins=Number(this.value);
+    if(ctx&&mins>0)timer=setTimeout(stop,mins*60000);
+  });
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

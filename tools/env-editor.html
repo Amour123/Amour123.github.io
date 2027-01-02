@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>.env 配置编辑器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .rowline{display:grid;grid-template-columns:minmax(140px,1fr) minmax(160px,1.6fr) auto;gap:8px;margin-bottom:7px;align-items:center;}
+  .rowline input{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);width:100%;font-family:ui-monospace,monospace;font-size:12.5px;}
+  .del{border:none;background:transparent;color:var(--text-sub);cursor:pointer;font-size:16px;}
+  .del:hover{color:#dc4c4c;}
+  .list{max-height:360px;overflow:auto;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>.env 配置编辑器</h1><p>解析、编辑、导入导出 .env 键值对，并对比两份配置的差异</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn" id="add" type="button">+ 新增变量</button>
+    <label class="btn ghost" style="cursor:pointer;">导入 .env<input id="file" type="file" accept=".env,.txt,text/plain" hidden></label>
+    <button class="btn ghost" id="export" type="button">导出 .env</button>
+    <button class="btn ghost" id="copy" type="button">复制文本</button>
+    <button class="btn ghost" id="diff" type="button">与粘贴文本对比差异</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <div class="list" id="list"></div>
+</section>
+<section class="panel">
+  <div class="field"><label for="raw">原始 .env 文本（可直接编辑并同步到上方）</label><textarea id="raw" style="min-height:150px" spellcheck="false">APP_NAME=AHX-Toolkit
+NODE_ENV=development
+PORT=8000
+API_BASE_URL=http://127.0.0.1:8000
+LOG_LEVEL=info
+LOCAL_ONLY=true</textarea></div>
+  <div class="field"><label for="cmp">对比目标 .env（点击「与粘贴文本对比差异」）</label><textarea id="cmp" style="min-height:90px" spellcheck="false" placeholder="粘贴另一份 .env 内容..."></textarea></div>
+  <div id="dif"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var rows=[];
+  function parse(text){
+    var out=[];
+    text.split(/\r?\n/).forEach(function(line){
+      var s=line.trim();
+      if(!s||s[0]==='#')return;
+      if(s.startsWith('export '))s=s.slice(7).trim();
+      var idx=s.indexOf('=');
+      if(idx<1)return;
+      var k=s.slice(0,idx).trim(), v=s.slice(idx+1).trim();
+      if(/^(['"]).*\1$/.test(v))v=v.slice(1,-1);
+      out.push([k,v]);
+    });
+    return out;
+  }
+  function stringify(){return rows.map(function(r){return r[0]+'='+r[1];}).join('\n');}
+  function render(){
+    var list=$('list');list.innerHTML='';
+    rows.forEach(function(r,i){
+      var d=document.createElement('div');d.className='rowline';
+      var k=document.createElement('input');k.value=r[0];k.placeholder='KEY';
+      var v=document.createElement('input');v.value=r[1];v.placeholder='VALUE';
+      var del=document.createElement('button');del.className='del';del.textContent='×';del.title='删除';
+      k.addEventListener('input',function(){r[0]=k.value;$('raw').value=stringify();});
+      v.addEventListener('input',function(){r[1]=v.value;$('raw').value=stringify();});
+      del.addEventListener('click',function(){rows.splice(i,1);render();});
+      d.appendChild(k);d.appendChild(v);d.appendChild(del);list.appendChild(d);
+    });
+    $('raw').value=stringify();
+    TB.status('status',rows.length+' 个变量');
+  }
+  $('raw').addEventListener('input',function(){rows=parse(this.value);renderListOnly();});
+  function renderListOnly(){
+    $('list').innerHTML='';
+    rows.forEach(function(r,i){
+      var d=document.createElement('div');d.className='rowline';
+      var k=document.createElement('input');k.value=r[0];
+      var v=document.createElement('input');v.value=r[1];
+      var del=document.createElement('button');del.className='del';del.textContent='×';
+      k.addEventListener('input',function(){r[0]=k.value;$('raw').value=stringify();});
+      v.addEventListener('input',function(){r[1]=v.value;$('raw').value=stringify();});
+      del.addEventListener('click',function(){rows.splice(i,1);renderListOnly();});
+      d.appendChild(k);d.appendChild(v);d.appendChild(del);$('list').appendChild(d);
+    });
+    TB.status('status',rows.length+' 个变量');
+  }
+  $('add').addEventListener('click',function(){rows.push(['NEW_KEY','']);renderListOnly();});
+  $('file').addEventListener('change',function(){var f=this.files[0];if(f)f.text().then(function(t){rows=parse(t);render();});});
+  $('export').addEventListener('click',function(){TB.download('.env',new Blob([stringify()],{type:'text/plain;charset=utf-8'}));});
+  $('copy').addEventListener('click',function(){TB.copy(stringify(),this);});
+  $('diff').addEventListener('click',function(){
+    var a={},b={};
+    parse($('raw').value).forEach(function(r){a[r[0]]=r[1];});
+    parse($('cmp').value).forEach(function(r){b[r[0]]=r[1];});
+    var lines=[];
+    Object.keys(a).forEach(function(k){if(!(k in b))lines.push('<div style="color:var(--wip-text)">− '+k+' = '+a[k]+'</div>');else if(b[k]!==a[k])lines.push('<div style="color:#d99a1e">~ '+k+'：'+a[k]+' → '+b[k]+'</div>');});
+    Object.keys(b).forEach(function(k){if(!(k in a))lines.push('<div style="color:var(--ok-text)">+ '+k+' = '+b[k]+'</div>');});
+    $('dif').innerHTML='<strong>配置差异</strong><div style="font-family:ui-monospace,monospace;font-size:12px;margin-top:8px;">'+(lines.join('')||'<span class="muted">两份配置完全一致</span>')+'</div>';
+  });
+  rows=parse($('raw').value);renderListOnly();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

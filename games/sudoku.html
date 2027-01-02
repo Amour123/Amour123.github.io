@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数独</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .board{display:grid;grid-template-columns:repeat(9,1fr);width:min(100%,432px);margin:0 auto;border:2px solid var(--text);border-radius:6px;overflow:hidden;user-select:none;}
+  .cell{aspect-ratio:1;display:grid;place-items:center;font-size:20px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--accent);}
+  .cell.given{color:var(--text);font-weight:800;}
+  .cell.sel{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px;}
+  .cell.err{background:var(--wip-bg);color:var(--wip-text);}
+  .cell.b-r{border-right:2px solid var(--text);}
+  .cell.b-b{border-bottom:2px solid var(--text);}
+  .numpad{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
+  .numpad button{width:42px;height:42px;font-size:18px;font-weight:700;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>数独</h1><p>唯一解保证，支持难度、检查、提示与键盘输入</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;margin-bottom:14px;">
+    <div class="field" style="flex:0 0 140px;"><label>难度</label><select id="diff"><option value="36">简单</option><option value="46" selected>中等</option><option value="54">困难</option></select></div>
+    <button class="btn" id="new" type="button">新局</button>
+    <button class="btn ghost" id="check" type="button">检查</button>
+    <button class="btn ghost" id="hint" type="button">提示</button>
+    <button class="btn ghost" id="reset" type="button">重置本局</button>
+    <span class="muted" id="status" style="margin-left:auto;"></span>
+  </div>
+  <div class="board" id="board"></div>
+  <div class="numpad" id="numpad"></div>
+  <div class="muted" id="msg" style="text-align:center;margin-top:10px;">点选格子后输入 1–9，方向键移动，Backspace 清除</div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var BASE=[
+[5,3,4,6,7,8,9,1,2],[6,7,2,1,9,5,3,4,8],[1,9,8,3,4,2,5,6,7],
+[8,5,9,7,6,1,4,2,3],[4,2,6,8,5,3,7,9,1],[7,1,3,9,2,4,8,5,6],
+[9,6,1,5,3,7,2,8,4],[2,8,7,4,1,9,6,3,5],[3,4,5,2,8,6,1,7,9]];
+function shuffle(a){ for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;} return a; }
+function generateSolution(){
+  var bands=shuffle([0,1,2]), stacks=shuffle([0,1,2]), rows=[], cols=[];
+  bands.forEach(function(b){ shuffle([0,1,2]).forEach(function(r){rows.push(b*3+r);}); });
+  stacks.forEach(function(s){ shuffle([0,1,2]).forEach(function(c){cols.push(s*3+c);}); });
+  var digits=shuffle([1,2,3,4,5,6,7,8,9]);
+  var g=[];
+  for(var r=0;r<9;r++){ g.push([]); for(var c=0;c<9;c++)g[r].push(digits[BASE[rows[r]][cols[c]]-1]); }
+  if(Math.random()<0.5){ var t=[]; for(var c=0;c<9;c++){t.push([]);for(var r=0;r<9;r++)t[c].push(g[r][c]);} g=t; }
+  return g;
+}
+function valid(g,r,c,n){
+  for(var i=0;i<9;i++)if(g[r][i]===n||g[i][c]===n)return false;
+  var br=Math.floor(r/3)*3, bc=Math.floor(c/3)*3;
+  for(var a=0;a<3;a++)for(var b=0;b<3;b++)if(g[br+a][bc+b]===n)return false;
+  return true;
+}
+function countSolutions(g,limit){
+  var best=null, opts=null;
+  for(var r=0;r<9;r++)for(var c=0;c<9;c++)if(!g[r][c]){
+    var cand=[]; for(var n=1;n<=9;n++)if(valid(g,r,c,n))cand.push(n);
+    if(!cand.length)return 0;
+    if(!opts||cand.length<opts.length){ best=[r,c]; opts=cand; if(cand.length===1)break; }
+  }
+  if(!best)return 1;
+  var count=0, r0=best[0], c0=best[1];
+  for(var k=0;k<opts.length;k++){
+    g[r0][c0]=opts[k];
+    count+=countSolutions(g,limit-count);
+    g[r0][c0]=0;
+    if(count>=limit)break;
+  }
+  return count;
+}
+function makePuzzle(blanks){
+  var sol=generateSolution(), p=sol.map(function(r){return r.slice();});
+  var order=shuffle(Array.from({length:81},function(_,i){return i;}));
+  var removed=0;
+  for(var i=0;i<order.length&&removed<blanks;i++){
+    var r=Math.floor(order[i]/9), c=order[i]%9, bak=p[r][c];
+    if(!bak)continue;
+    p[r][c]=0;
+    if(countSolutions(p.map(function(x){return x.slice();}),2)===1)removed++;
+    else p[r][c]=bak;
+  }
+  return {puzzle:p,solution:sol};
+}
+var puzzle, solution, sel=[0,0];
+function conflicts(){
+  var bad={};
+  for(var r=0;r<9;r++)for(var c=0;c<9;c++){
+    var v=puzzle[r][c]; if(!v)continue;
+    for(var i=0;i<9;i++)if(i!==c&&puzzle[r][i]===v){bad[r+','+c]=1;bad[r+','+i]=1;}
+    for(var j=0;j<9;j++)if(j!==r&&puzzle[j][c]===v){bad[r+','+c]=1;bad[j+','+c]=1;}
+    var br=Math.floor(r/3)*3, bc=Math.floor(c/3)*3;
+    for(var a=0;a<3;a++)for(var b=0;b<3;b++){
+      var rr=br+a, cc=bc+b;
+      if((rr!==r||cc!==c)&&puzzle[rr][cc]===v){bad[r+','+c]=1;bad[rr+','+cc]=1;}
+    }
+  }
+  return bad;
+}
+function render(){
+  var bad=conflicts(), box=$('board'); box.innerHTML='';
+  for(var r=0;r<9;r++)for(var c=0;c<9;c++){
+    var given=!!solution[r][c]&&puzzle[r][c]===solution[r][c]&&initial[r][c]!==0;
+    var d=TB.el('div','cell'+(initial[r][c]?' given':'')+(bad[r+','+c]?' err':'')+(sel[0]===r&&sel[1]===c?' sel':'')+(c===2||c===5?' b-r':'')+(r===2||r===5?' b-b':''),puzzle[r][c]||'');
+    d.dataset.r=r; d.dataset.c=c;
+    d.onclick=function(){ sel=[+this.dataset.r,+this.dataset.c]; render(); };
+    box.appendChild(d);
+  }
+  var left=0; for(var i=0;i<81;i++)if(!puzzle[Math.floor(i/9)][i%9])left++;
+  $('status').textContent='剩余 '+left+' 格';
+}
+var initial=[];
+function newGame(){
+  var d=makePuzzle(+$('diff').value);
+  solution=d.solution; puzzle=d.puzzle.map(function(r){return r.slice();});
+  initial=puzzle.map(function(r){return r.slice();});
+  sel=[0,0]; render(); $('msg').textContent='新局已生成，唯一解';
+}
+function place(n){
+  var r=sel[0], c=sel[1]; if(initial[r][c])return;
+  puzzle[r][c]=n; render();
+  var done=true;
+  for(var i=0;i<9;i++)for(var j=0;j<9;j++)if(puzzle[i][j]!==solution[i][j])done=false;
+  if(done)$('msg').textContent='完成！全部填对';
+}
+for(var n=1;n<=9;n++){ (function(v){var b=TB.btn(String(v));b.onclick=function(){place(v);};$('numpad').appendChild(b);})(n); }
+var erase=TB.btn('清除',true); erase.onclick=function(){place(0);}; $('numpad').appendChild(erase);
+$('new').onclick=newGame;
+$('reset').onclick=function(){ puzzle=initial.map(function(r){return r.slice();}); render(); $('msg').textContent='已重置本局'; };
+$('check').onclick=function(){ var b=conflicts(); $('msg').textContent=Object.keys(b).length?'存在 '+Object.keys(b).length/2+' 个冲突格':'当前无冲突'; };
+$('hint').onclick=function(){
+  var candidates=[];
+  for(var r=0;r<9;r++)for(var c=0;c<9;c++)if(puzzle[r][c]!==solution[r][c])candidates.push([r,c]);
+  if(!candidates.length){ $('msg').textContent='已经全部完成'; return; }
+  var pick=candidates[Math.floor(Math.random()*candidates.length)];
+  sel=[pick[0],pick[1]]; puzzle[pick[0]][pick[1]]=solution[pick[0]][pick[1]]; render();
+  $('msg').textContent='已填入一个提示';
+};
+document.addEventListener('keydown',function(e){
+  if(/^[1-9]$/.test(e.key))place(+e.key);
+  else if(e.key==='0'||e.key==='Backspace'||e.key==='Delete')place(0);
+  else if(e.key==='ArrowUp'){sel[0]=(sel[0]+8)%9;render();e.preventDefault();}
+  else if(e.key==='ArrowDown'){sel[0]=(sel[0]+1)%9;render();e.preventDefault();}
+  else if(e.key==='ArrowLeft'){sel[1]=(sel[1]+8)%9;render();e.preventDefault();}
+  else if(e.key==='ArrowRight'){sel[1]=(sel[1]+1)%9;render();e.preventDefault();}
+});
+newGame();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

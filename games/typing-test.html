@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打字测速</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>打字测速</h1><p>实时统计 WPM、准确率与错误字符</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;" id="stats"></div>
+  <div id="text" style="padding:16px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:18px;line-height:1.9;white-space:pre-wrap;word-break:break-word;user-select:none;"></div>
+  <div class="field" style="margin-top:14px;"><label for="input">在这里输入</label><textarea id="input" spellcheck="false" placeholder="点击上方文本开始输入..." style="min-height:90px;"></textarea></div>
+  <div class="row"><button class="btn ghost" id="restart" type="button">换一段</button><span class="muted" id="status"></span></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var SENTENCES = [
+    'The quick brown fox jumps over the lazy dog while the sun sets slowly behind the hills.',
+    'Good design is as little design as possible, but every detail should serve a clear purpose.',
+    'Retrieval augmented generation combines search with language models to produce grounded answers.',
+    'Practice makes progress, and consistency beats intensity when learning any difficult skill.',
+    'A clean interface reduces cognitive load and lets people focus on the work that matters.'
+  ];
+  var target='', start=0, timer=null;
+  function esc(s){ return TB.el('span','',s).textContent; }
+  function draw(typed){
+    var html='', correct=0;
+    for(var i=0;i<target.length;i++){
+      var ch=esc(target[i]);
+      if(i<typed.length){
+        if(typed[i]===target[i]) { correct++; html+='<span style="color:var(--ok-text);background:var(--ok-bg);">'+ch+'</span>'; }
+        else html+='<span style="color:var(--wip-text);background:var(--wip-bg);text-decoration:underline;">'+ch+'</span>';
+      } else if(i===typed.length) html+='<span style="border-bottom:2px solid var(--accent);">'+ch+'</span>';
+      else html+=ch;
+    }
+    document.getElementById('text').innerHTML=html;
+    var mins = start ? Math.max(1/60,(Date.now()-start)/60000) : 0;
+    var wpm = start ? Math.round(correct/5/mins) : 0;
+    var acc = typed.length ? Math.round(correct/typed.length*100) : 100;
+    TB.stats(document.getElementById('stats'), ['WPM '+wpm,'准确率 '+acc+'%','进度 '+typed.length+'/'+target.length,'用时 '+(start?((Date.now()-start)/1000).toFixed(1):'0.0')+' 秒']);
+    if(typed.length>=target.length){ clearInterval(timer); document.getElementById('status').textContent='完成！平均 '+wpm+' WPM，准确率 '+acc+'%'; }
+    else document.getElementById('status').textContent='';
+  }
+  function reset(){
+    target=SENTENCES[Math.floor(Math.random()*SENTENCES.length)];
+    document.getElementById('input').value='';
+    start=0; clearInterval(timer); draw('');
+  }
+  document.getElementById('input').addEventListener('input', function(){
+    var v=this.value;
+    if(!start && v.length){ start=Date.now(); timer=setInterval(function(){ draw(document.getElementById('input').value); },200); }
+    draw(v);
+  });
+  document.getElementById('restart').addEventListener('click', reset);
+  reset();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

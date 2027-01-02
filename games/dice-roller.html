@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>骰子与硬币</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .die{width:76px;height:76px;border-radius:16px;display:grid;place-items:center;font-size:32px;font-weight:800;background:linear-gradient(145deg,#fff,var(--surface-alt));border:1px solid var(--border);box-shadow:0 6px 16px rgba(0,0,0,.08);color:var(--accent);}
+  .dice-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;min-height:92px;align-items:center;}
+  .types{display:flex;gap:7px;flex-wrap:wrap;}
+  .types button{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;font-size:12px;}
+  .types button.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .hist{max-height:130px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px;color:var(--text-sub);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>骰子与硬币</h1><p>支持 D4/D6/D8/D10/D12/D20/D100、2d6+3 表达式与硬币正反面，附历史记录</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="types" id="types"></div>
+  <div class="row" style="margin-top:12px;">
+    <label class="muted">投掷表达式 <input id="expr" value="2d6+3" style="width:130px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-family:ui-monospace,monospace"></label>
+    <label class="muted">个数 <input id="count" type="number" min="1" max="20" value="2" style="width:64px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"></label>
+    <button class="btn" id="roll" type="button">🎲 投掷</button>
+    <button class="btn ghost" id="coin" type="button">🪙 抛硬币</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <div class="dice-row" id="dice"></div>
+  <div class="hist" id="hist"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var sides=6, hist=[];
+  [4,6,8,10,12,20,100].forEach(function(s){
+    var b=document.createElement('button');b.type='button';b.textContent='D'+s;b.className=s===6?'on':'';
+    b.addEventListener('click',function(){sides=s;document.querySelectorAll('#types button').forEach(function(x){x.classList.remove('on');});b.classList.add('on');$('expr').value='1d'+s;});
+    $('types').appendChild(b);
+  });
+  function rollDie(s){return 1+Math.floor(Math.random()*s);}
+  function show(vals,label,total){
+    $('dice').innerHTML=vals.map(function(v){
+      var d=document.createElement('div');d.className='die';d.textContent=v;return d.outerHTML;
+    }).join('');
+    $('status').textContent=label+' · 合计 '+total;
+    hist.unshift('['+new Date().toLocaleTimeString()+'] '+label+' = '+vals.join(' + ')+(vals.length>1?' = '+total:''));
+    hist=hist.slice(0,40);
+    $('hist').textContent=hist.join('\n');
+  }
+  $('roll').addEventListener('click',function(){
+    var expr=$('expr').value.trim().toLowerCase().replace(/\s+/g,'');
+    if(/^\d*d\d+([+-]\d+)?$/.test(expr)){
+      var m=/^(\d*)d(\d+)([+-]\d+)?$/.exec(expr);
+      var cnt=Math.min(30,Math.max(1,Number(m[1])||1)), s=Math.max(2,Math.min(1000,Number(m[2]))), mod=Number(m[3])||0;
+      var vals=[];for(var i=0;i<cnt;i++)vals.push(rollDie(s));
+      var sum=vals.reduce(function(a,b){return a+b;},0)+mod;
+      show(vals,expr+(mod?' → 原始 '+vals.reduce(function(a,b){return a+b;},0):''),sum);
+    }else{
+      var n=Math.min(20,Math.max(1,Number($('count').value)||1)), vals2=[];
+      for(var j=0;j<n;j++)vals2.push(rollDie(sides));
+      show(vals2,n+'d'+sides,vals2.reduce(function(a,b){return a+b;},0));
+    }
+  });
+  $('coin').addEventListener('click',function(){
+    var side=Math.random()<.5?'正面':'反面';
+    show([side==='正面'?'正':'反'],'抛硬币 → '+side,side==='正面'?1:0);
+    var d=$('dice').querySelector('.die');if(d)d.style.fontSize='26px';
+  });
+  $('expr').addEventListener('keydown',function(e){if(e.key==='Enter')$('roll').click();});
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

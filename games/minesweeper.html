@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扫雷</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.ms-grid{display:inline-grid;gap:2px;background:var(--border);padding:2px;border-radius:8px;}
+.ms-cell{width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:var(--surface-alt);border:none;border-radius:3px;font-weight:600;font-size:14px;cursor:pointer;user-select:none;font-family:ui-monospace,monospace;}
+.ms-cell.open{background:var(--surface);cursor:default;}
+.ms-cell.mine{background:var(--wip-bg);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>扫雷</h1><p>左键翻开、右键标记，首击保证安全</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <label class="muted">难度</label>
+    <select id="level" style="padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"><option value="9,9,10">初级 9×9 / 10雷</option><option value="16,16,40">中级 16×16 / 40雷</option><option value="16,30,99">高级 30×16 / 99雷</option></select>
+    <button class="btn" id="restart" type="button">重开</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <div style="overflow:auto;"><div id="grid" class="ms-grid"></div></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $=function(id){ return document.getElementById(id); };
+  var R,C,M,cells=[],first=true,over=false,left=0, timer=null, sec=0;
+  var NUM=['','var(--viz-series-1)','var(--viz-series-7)','var(--viz-series-3)','var(--viz-series-4)','var(--viz-series-8)','var(--viz-series-2)','var(--viz-series-6)','var(--text)'];
+  function idx(r,c){ return r*C+c; }
+  function neighbors(r,c){
+    var a=[]; for(var dr=-1;dr<=1;dr++) for(var dc=-1;dc<=1;dc++){
+      var nr=r+dr,nc=c+dc; if((dr||dc)&&nr>=0&&nr<R&&nc>=0&&nc<C) a.push(idx(nr,nc));
+    }
+    return a;
+  }
+  function init(){
+    var p=$('level').value.split(','); R=+p[0]; C=+p[1]; M=+p[2];
+    cells=Array.from({length:R*C},function(){return {mine:false,open:false,flag:false,n:0};});
+    first=true; over=false; left=M; sec=0; clearInterval(timer);
+    $('grid').style.gridTemplateColumns='repeat('+C+',28px)';
+    draw(); $('status').textContent='剩余雷 '+left;
+  }
+  function plant(safe){
+    var spots=[]; for(var i=0;i<R*C;i++) if(i!==safe) spots.push(i);
+    for(var k=0;k<M;k++){
+      var j=Math.floor(Math.random()*spots.length);
+      cells[spots[j]].mine=true; spots.splice(j,1);
+    }
+    cells.forEach(function(cell,i){
+      var r=Math.floor(i/C), c=i%C;
+      cell.n=neighbors(r,c).filter(function(x){return cells[x].mine;}).length;
+    });
+  }
+  function open(i){
+    if(over||cells[i].open||cells[i].flag) return;
+    if(first){ plant(i); first=false; timer=setInterval(function(){ sec++; $('status').textContent='剩余雷 '+left+' · '+sec+' 秒'; },1000); }
+    if(cells[i].mine){ over=true; clearInterval(timer); cells.forEach(function(x){if(x.mine)x.open=true;}); draw(); $('status').textContent='踩雷了！点重开'; return; }
+    var stack=[i];
+    while(stack.length){
+      var x=stack.pop(); if(cells[x].open||cells[x].flag) continue;
+      cells[x].open=true;
+      if(cells[x].n===0) neighbors(Math.floor(x/C),x%C).forEach(function(y){ if(!cells[y].open&&!cells[y].mine) stack.push(y); });
+    }
+    check();
+  }
+  function check(){
+    if(cells.filter(function(x){return x.open&&!x.mine;}).length===R*C-M){
+      over=true; clearInterval(timer); $('status').textContent='扫雷成功！用时 '+sec+' 秒';
+      cells.forEach(function(x){if(x.mine)x.flag=true;});
+    }
+    draw();
+  }
+  function draw(){
+    var g=$('grid'); g.innerHTML='';
+    cells.forEach(function(cell,i){
+      var b=TB.el('button','ms-cell'+(cell.open?' open':'')+(cell.open&&cell.mine?' mine':''),
+        cell.open ? (cell.mine?'*':(cell.n||'')) : (cell.flag?'⚑':''));
+      if(cell.open&&cell.n) b.style.color=NUM[cell.n];
+      b.addEventListener('click', function(){ open(i); });
+      b.addEventListener('contextmenu', function(e){
+        e.preventDefault();
+        if(!cell.open&&!over){ cell.flag=!cell.flag; left+=cell.flag?-1:1; $('status').textContent='剩余雷 '+left+' · '+sec+' 秒'; draw(); }
+      });
+      g.appendChild(b);
+    });
+  }
+  $('restart').addEventListener('click', init);
+  $('level').addEventListener('change', init);
+  init();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

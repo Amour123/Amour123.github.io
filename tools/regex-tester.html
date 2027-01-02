@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>正则测试器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>正则测试器</h1><p>实时匹配高亮、捕获组与全局替换预览</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <span class="muted">/</span>
+    <input id="pattern" placeholder="输入正则表达式" style="flex:1;min-width:180px;padding:8px 11px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;">
+    <span class="muted">/</span>
+    <label class="muted"><input type="checkbox" class="flag" value="g" checked> g</label>
+    <label class="muted"><input type="checkbox" class="flag" value="i"> i</label>
+    <label class="muted"><input type="checkbox" class="flag" value="m"> m</label>
+    <label class="muted"><input type="checkbox" class="flag" value="s"> s</label>
+    <label class="muted"><input type="checkbox" class="flag" value="u"> u</label>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="text">测试文本</label><textarea id="text" placeholder="输入待匹配文本..." style="min-height:160px;font-family:ui-monospace,monospace;"></textarea></div>
+    <div class="field"><label>匹配高亮</label><div id="highlight" style="min-height:160px;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap;word-break:break-word;"></div></div>
+  </div>
+  <div class="row" style="margin-bottom:8px;">
+    <input id="replace" placeholder="替换模板，如 $1 或 [$&]" style="flex:1;min-width:160px;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;">
+    <span class="muted" id="replace-out"></span>
+  </div>
+  <div class="muted" id="status" style="margin-bottom:10px;">就绪</div>
+  <div id="matches" style="display:flex;flex-direction:column;gap:6px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function run(){
+    var pat = $('pattern').value, txt = $('text').value, flags = '';
+    document.querySelectorAll('.flag:checked').forEach(function(c){ flags += c.value; });
+    var list = $('matches'), hl = $('highlight');
+    list.innerHTML = '';
+    if (!pat) { hl.textContent = txt; TB.status('status','输入正则表达式'); $('replace-out').textContent=''; return; }
+    var re;
+    try { re = new RegExp(pat, flags); }
+    catch(e){ TB.status('status','正则语法错误：'+e.message,true); hl.textContent = txt; $('replace-out').textContent=''; return; }
+    var hits = [], m, guard = 0;
+    while ((m = re.exec(txt)) !== null && guard++ < 5000) {
+      hits.push({ index: m.index, text: m[0], groups: m.slice(1) });
+      if (!flags.includes('g')) break;
+      if (m[0] === '') re.lastIndex++;
+    }
+    var html = '', pos = 0;
+    hits.forEach(function(h){
+      html += esc(txt.slice(pos, h.index)) + '<mark style="background:var(--accent-soft);color:var(--accent);border-radius:3px;padding:0 1px;">' + esc(h.text) + '</mark>';
+      pos = h.index + h.text.length;
+    });
+    html += esc(txt.slice(pos));
+    hl.innerHTML = html;
+
+    try { $('replace-out').textContent = '替换结果：' + txt.replace(new RegExp(pat, flags.includes('g') ? flags : flags + 'g'), $('replace').value); }
+    catch(e){ $('replace-out').textContent = '替换模板无效：' + e.message; }
+
+    TB.status('status', '找到 ' + hits.length + ' 处匹配' + (!flags.includes('g') && hits.length === 1 ? '（未开启 g，仅首个）' : ''));
+    hits.slice(0,100).forEach(function(h, i){
+      var row = TB.el('div','panel'); row.style.cssText='padding:8px 10px;margin:0;';
+      row.appendChild(TB.tag('#' + (i+1) + ' @' + h.index + '-' + (h.index + h.text.length)));
+      row.appendChild(document.createTextNode(' '));
+      row.appendChild(TB.el('code','', h.text === '' ? '(空匹配)' : h.text));
+      if (h.groups.length) {
+        row.appendChild(TB.el('div','muted','捕获组：' + h.groups.map(function(g,j){ return '$'+(j+1)+'='+(g===undefined?'(未参与)':g); }).join('  ')));
+      }
+      list.appendChild(row);
+    });
+  }
+  ['pattern','text','replace'].forEach(function(id){ $(id).addEventListener('input', run); });
+  document.querySelectorAll('.flag').forEach(function(c){ c.addEventListener('change', run); });
+  $('pattern').value = '(\\w+)@(\\w+\\.\\w+)';
+  $('text').value = '联系 alice@example.com 或 bob@test.org 获取帮助。';
+  run();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

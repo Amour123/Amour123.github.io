@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown 编辑器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.md-edit{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:760px){.md-edit{grid-template-columns:1fr;}}
+.md-src,.md-view{min-height:420px;max-height:66vh;overflow:auto;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--bg);}
+.md-src{width:100%;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.7;}
+.md-view{background:var(--surface-alt);line-height:1.8;font-size:14px;}
+.md-view h1,.md-view h2,.md-view h3{margin:1em 0 .45em;line-height:1.35;}
+.md-view h1{font-size:22px;border-bottom:1px solid var(--border);padding-bottom:.3em;}
+.md-view h2{font-size:18px;}
+.md-view h3{font-size:15px;}
+.md-view pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;overflow:auto;font-size:12px;}
+.md-view code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;}
+.md-view :not(pre)>code{background:var(--accent-soft);padding:1px 5px;border-radius:4px;}
+.md-view blockquote{margin:.8em 0;padding:.2em 14px;border-left:3px solid var(--accent);color:var(--text-sub);}
+.md-view table{border-collapse:collapse;width:100%;margin:1em 0;}
+.md-view th,.md-view td{border:1px solid var(--border);padding:6px 10px;text-align:left;}
+.md-view th{background:var(--bg);}
+.md-view img{max-width:100%;}
+.toc{margin-top:12px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt);font-size:12px;}
+.toc a{display:inline-block;margin:3px 10px 3px 0;color:var(--accent);text-decoration:none;}
+.toc a:hover{text-decoration:underline;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Markdown 编辑器</h1><p>双栏实时预览、代码高亮、自动目录与独立 HTML 导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <button class="btn" id="clear" type="button">清空</button>
+    <button class="btn ghost" id="copyhtml" type="button">复制 HTML</button>
+    <button class="btn ghost" id="export" type="button">导出 HTML 文件</button>
+    <button class="btn ghost" id="copymd" type="button">复制 Markdown</button>
+    <input type="checkbox" id="sync" checked> <label for="sync" class="muted" style="margin:0;">同步滚动</label>
+    <span class="muted" id="status">草稿自动保存在本地</span>
+  </div>
+  <div class="md-edit">
+    <textarea id="src" class="md-src" spellcheck="false" placeholder="# 标题&#10;&#10;支持 GFM 表格、任务列表、代码块高亮……"></textarea>
+    <div id="view" class="md-view"></div>
+  </div>
+  <div class="toc" id="toc">目录</div>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var KEY = 'ahx-md-editor-draft';
+TB.require([
+  { name:'marked', js:[
+    'https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/marked/14.1.3/marked.min.js'
+  ], check:function(){ return !!window.marked; } },
+  { name:'DOMPurify', js:[
+    'https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.7/purify.min.js'
+  ], check:function(){ return !!window.DOMPurify; } },
+  { name:'highlight.js', js:[
+    'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/highlight.min.js',
+    'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.10.0/build/highlight.min.js'
+  ], check:function(){ return !!window.hljs; } },
+  { name:'highlight.js', css:[
+    'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/styles/github.min.css'
+  ] }
+]).then(function(ok){
+  if(!ok) return;
+  window.marked.setOptions({ gfm:true, breaks:false });
+  var timer = null, lock = false;
+
+  function render(){
+    var md = $('src').value;
+    try { localStorage.setItem(KEY, md); } catch(e){}
+    var html = window.DOMPurify.sanitize(window.marked.parse(md), { ADD_ATTR:['target','rel','id'] });
+    var box = $('view');
+    box.innerHTML = html;
+    box.querySelectorAll('pre code').forEach(function(code){
+      try { window.hljs.highlightElement(code); } catch(e){}
+    });
+    box.querySelectorAll('a[href^="http"]').forEach(function(a){ a.target='_blank'; a.rel='noopener noreferrer'; });
+    var toc = [], used = {};
+    box.querySelectorAll('h1,h2,h3,h4').forEach(function(h, i){
+      var base = h.textContent.trim().toLowerCase().replace(/[^\w\u4e00-\u9fa5]+/g,'-').replace(/^-|-$/g,'') || ('sec-'+i);
+      var id = base, n = 2;
+      while(used[id]) id = base + '-' + (n++);
+      used[id] = 1;
+      h.id = id;
+      toc.push({ level:+h.tagName[1], text:h.textContent.trim(), id:id });
+    });
+    $('toc').innerHTML = toc.length
+      ? '<strong style="margin-right:8px;">目录</strong>' + toc.map(function(t){
+          return '<a href="#'+t.id+'" style="margin-left:'+((t.level-1)*12)+'px" data-toc="'+t.id+'">'+t.text.replace(/</g,'&lt;')+'</a>';
+        }).join('')
+      : '<span class="muted">目录（输入标题后自动生成）</span>';
+    var words = md.replace(/\s+/g,'').length;
+    TB.status('status', words + ' 字符 · ' + toc.length + ' 个标题');
+  }
+
+  $('toc').addEventListener('click', function(e){
+    var a = e.target.closest('[data-toc]');
+    if(!a) return;
+    e.preventDefault();
+    var target = $('view').querySelector('#' + CSS.escape(a.getAttribute('data-toc')));
+    if(target) target.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+
+  function syncScroll(from, to){
+    if(!$('sync').checked || lock) return;
+    lock = true;
+    var ratio = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
+    to.scrollTop = ratio * Math.max(0, to.scrollHeight - to.clientHeight);
+    setTimeout(function(){ lock = false; }, 60);
+  }
+  $('src').addEventListener('scroll', function(){ syncScroll($('src'), $('view')); });
+  $('view').addEventListener('scroll', function(){ syncScroll($('view'), $('src')); });
+  $('src').addEventListener('input', function(){ clearTimeout(timer); timer = setTimeout(render, 180); });
+  $('clear').onclick = function(){ $('src').value=''; render(); };
+  $('copymd').onclick = function(){ TB.copy($('src').value, $('copymd')); };
+  $('copyhtml').onclick = function(){ TB.copy($('view').innerHTML, $('copyhtml')); };
+  $('export').onclick = function(){
+    var style = 'body{max-width:860px;margin:40px auto;padding:0 20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;line-height:1.8;color:#1c2431;}h1,h2,h3{line-height:1.35;}pre{background:#f5f7fa;padding:14px;border-radius:8px;overflow:auto;}code{font-family:Consolas,monospace;}blockquote{border-left:3px solid #2f6feb;margin:1em 0;padding:.2em 14px;color:#5b687a;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #d8dee8;padding:6px 10px;text-align:left;}img{max-width:100%;}';
+    var doc = '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>导出文档</title><style>'+style+'</style></head><body>\n'+$('view').innerHTML+'\n</body></html>';
+    TB.download('document.html', new Blob([doc], {type:'text/html;charset=utf-8'}));
+  };
+  try { $('src').value = localStorage.getItem(KEY) || ''; } catch(e){}
+  if(!$('src').value){
+    $('src').value = '# AHX 工具站\n\n纯静态、零第三方框架的工具集合。\n\n## 支持的语法\n\n- **粗体**与 *斜体*\n- [站内链接](../index.html)\n- 行内代码 `const x = 1`\n\n```js\nfunction hello(name) {\n  return `你好，${name}`;\n}\n```\n\n| 分类 | 数量 |\n|---|---|\n| 文本 | 多 |\n| 游戏 | 多 |\n\n> 草稿会自动保存在本地浏览器。';
+  }
+  render();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

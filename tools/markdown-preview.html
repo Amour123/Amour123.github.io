@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown 预览</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.md h1,.md h2,.md h3,.md h4 { margin:16px 0 8px;font-weight:600;line-height:1.3; }
+.md h1{font-size:22px;border-bottom:1px solid var(--border);padding-bottom:6px;}
+.md h2{font-size:18px;border-bottom:1px solid var(--border);padding-bottom:4px;}
+.md h3{font-size:16px;} .md h4{font-size:14px;}
+.md p{margin:8px 0;} .md ul,.md ol{padding-left:22px;margin:8px 0;}
+.md blockquote{margin:8px 0;padding:4px 12px;border-left:3px solid var(--accent);color:var(--text-sub);background:var(--surface-alt);}
+.md code{background:var(--surface-alt);padding:1px 5px;border-radius:4px;font-family:ui-monospace,monospace;font-size:12px;}
+.md pre{background:var(--surface-alt);padding:12px;border-radius:8px;overflow:auto;}
+.md pre code{background:none;padding:0;}
+.md hr{border:none;border-top:1px solid var(--border);margin:16px 0;}
+.md table{border-collapse:collapse;width:100%;margin:10px 0;}
+.md th,.md td{border:1px solid var(--border);padding:6px 10px;text-align:left;}
+.md th{background:var(--surface-alt);}
+.md img{max-width:100%;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Markdown 预览</h1><p>常用语法即时渲染，HTML 全量转义防注入</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;"><button class="btn ghost" id="copy" type="button">复制 HTML</button><button class="btn ghost" id="clear" type="button">清空</button><span class="muted" id="status">就绪</span></div>
+  <div class="grid-2">
+    <div class="field"><label for="src">Markdown</label><textarea id="src" style="min-height:420px;"></textarea></div>
+    <div class="field"><label>预览</label><div id="preview" class="md" style="min-height:420px;padding:12px 16px;background:var(--bg);border:1px solid var(--border);border-radius:8px;overflow:auto;"></div></div>
+  </div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function render(md){
+    var blocks = [];
+    md = md.replace(/```([\w-]*)\n([\s\S]*?)```/g, function(_, lang, code){
+      blocks.push('<pre><code>' + esc(code.replace(/\n$/,'')) + '</code></pre>');
+      return '\u0000B' + (blocks.length-1) + '\u0000';
+    });
+    var lines = md.split('\n'), out = [], inUl = false, inOl = false;
+    function closeLists(){ if(inUl){out.push('</ul>');inUl=false;} if(inOl){out.push('</ol>');inOl=false;} }
+    function inline(s){
+      s = esc(s);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img alt="$1" src="$2">');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+      return s;
+    }
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li];
+      var ph = /^\u0000B(\d+)\u0000$/.exec(line.trim());
+      if (ph) { closeLists(); out.push(blocks[+ph[1]]); return; }
+      if (/^\s*$/.test(line)) { closeLists(); return; }
+      var m;
+      if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { closeLists(); var lv=m[1].length; out.push('<h'+lv+'>'+inline(m[2])+'</h'+lv+'>'); return; }
+      if (/^(-{3,}|\*{3,})\s*$/.test(line.trim())) { closeLists(); out.push('<hr>'); return; }
+      if ((m = /^>\s?(.*)$/.exec(line))) { closeLists(); out.push('<blockquote>'+inline(m[1])+'</blockquote>'); return; }
+      if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) { if(inOl){out.push('</ol>');inOl=false;} if(!inUl){out.push('<ul>');inUl=true;} out.push('<li>'+inline(m[1])+'</li>'); return; }
+      if ((m = /^\s*\d+\.\s+(.*)$/.exec(line))) { if(inUl){out.push('</ul>');inUl=false;} if(!inOl){out.push('<ol>');inOl=true;} out.push('<li>'+inline(m[1])+'</li>'); return; }
+      if (/^\|.*\|$/.test(line.trim()) && li+1 < lines.length && /^\|[\s:|-]+\|$/.test(lines[li+1].trim())) {
+        closeLists();
+        var cells = function(l){ return l.trim().slice(1,-1).split('|').map(function(c){return c.trim();}); };
+        var head = cells(line);
+        out.push('<table><thead><tr>'+head.map(function(c){return '<th>'+inline(c)+'</th>';}).join('')+'</tr></thead><tbody>');
+        for (var k=li+2;k<lines.length && /^\|.*\|$/.test(lines[k].trim());k++) {
+          out.push('<tr>'+cells(lines[k]).map(function(c){return '<td>'+inline(c)+'</td>';}).join('')+'</tr>');
+        }
+        out.push('</tbody></table>');
+        li = k - 1;
+        return;
+      }
+      closeLists(); out.push('<p>'+inline(line)+'</p>');
+    }
+    closeLists();
+    return out.join('\n');
+  }
+  var src = document.getElementById('src'), preview = document.getElementById('preview');
+  function update(){ preview.innerHTML = render(src.value); TB.status('status', src.value.length + ' 字符'); }
+  src.addEventListener('input', update);
+  document.getElementById('copy').addEventListener('click', function(){ TB.copy(preview.innerHTML, this); });
+  document.getElementById('clear').addEventListener('click', function(){ src.value=''; update(); src.focus(); });
+  src.value = '# Markdown 预览\n\n支持 **粗体**、*斜体*、`行内代码`、[链接](https://example.com) 与 ~~删除线~~。\n\n## 列表\n\n- 第一项\n- 第二项\n\n1.  ordered one\n2.  ordered two\n\n> 引用块内容\n\n```js\nconst x = 1 < 2;\nconsole.log(x);\n```\n\n| 名称 | 值 |\n| --- | --- |\n| A | 1 |\n| B | 2 |\n\n---\n';
+  update();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

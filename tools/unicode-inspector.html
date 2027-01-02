@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unicode 码点检视器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  table{width:100%;border-collapse:collapse;font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace;}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;}
+  th{color:var(--text-sub);font-weight:600;background:var(--surface-alt);position:sticky;top:0;}
+  .big{font-size:20px;font-family:inherit;}
+  .wrap{max-height:420px;overflow:auto;border:1px solid var(--border);border-radius:10px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Unicode 码点检视器</h1><p>逐字符查看码点、UTF-8/UTF-16 编码与 HTML 实体，支持码点反查</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="in">输入任意字符（含 Emoji、生僻字）</label><textarea id="in" style="min-height:80px" placeholder="AHX 工具站 🚀 𠮷">AHX 工具站 🚀 𠮷</textarea></div>
+  <div class="field"><label for="rev">码点反查（十六进制，空格分隔）</label><input id="rev" placeholder="41 48 58 20 1F680" value="41 48 58 1F680"></div>
+  <div class="row"><button class="btn" id="build" type="button">码点 → 字符</button><button class="btn ghost" id="copy" type="button">复制字符</button><span class="muted" id="status"></span></div>
+</section>
+<section class="panel">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px;"><strong>字符明细</strong><span class="muted" id="count"></span></div>
+  <div class="wrap"><table><thead><tr><th>字符</th><th>码点</th><th>十进制</th><th>UTF-16 单元</th><th>UTF-8 字节</th><th>HTML 实体</th><th>区块</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var enc = new TextEncoder();
+  function blockOf(cp){
+    if(cp<0x80)return 'Basic Latin';
+    if(cp<0x180)return 'Latin-1 Supplement';
+    if(cp<0x600)return 'Latin / Greek / Cyrillic';
+    if(cp<0x4E00)return 'Punctuation / Symbols';
+    if(cp<0x9FFF)return 'CJK Unified Ideographs';
+    if(cp<0xF900)return 'CJK Compatibility';
+    if(cp<0x10000)return 'Hangul / Surrogates';
+    if(cp<=0x10FFFF)return 'Supplementary (Emoji / 生僻字)';
+    return 'Unknown';
+  }
+  function hex(n,w){return '0x'+n.toString(16).toUpperCase().padStart(w||4,'0');}
+  function render(){
+    var chars=Array.from($('in').value);
+    var rows='';
+    chars.forEach(function(ch){
+      var cp=ch.codePointAt(0);
+      var u16=[];for(var i=0;i<ch.length;i++)u16.push(hex(ch.charCodeAt(i)));
+      var bytes=Array.from(enc.encode(ch)).map(function(b){return b.toString(16).toUpperCase().padStart(2,'0');});
+      rows+='<tr><td class="big">'+ch.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</td><td>U+'+cp.toString(16).toUpperCase().padStart(4,'0')+'</td><td>'+cp+'</td><td>'+u16.join(' ')+'</td><td>'+bytes.join(' ')+'</td><td>&amp;#x'+cp.toString(16).toUpperCase()+';</td><td>'+blockOf(cp)+'</td></tr>';
+    });
+    $('rows').innerHTML=rows||'<tr><td colspan="7" class="muted">输入字符后显示明细</td></tr>';
+    TB.status('status','共 '+chars.length+' 个码点（按 Unicode 字符计，Emoji 不拆代理对）');
+  }
+  $('in').addEventListener('input',render);
+  $('build').addEventListener('click',function(){
+    var parts=$('rev').value.trim().split(/[\s,]+/).filter(Boolean);
+    try{
+      $('in').value=parts.map(function(p){return String.fromCodePoint(parseInt(p.replace(/^U\+/i,''),16));}).join('');
+      render();
+    }catch(e){TB.status('status','码点无效：'+e.message,true);}
+  });
+  $('copy').addEventListener('click',function(){TB.copy($('in').value,this);});
+  render();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

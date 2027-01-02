@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流程图编辑器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>流程图编辑器</h1><p>SVG 节点拖拽与连线，结构存 JSON 可导出复用</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:8px;">
+    <button class="btn add" data-s="rect" type="button">+ 矩形</button>
+    <button class="btn ghost add" data-s="round" type="button">+ 圆角</button>
+    <button class="btn ghost add" data-s="diamond" type="button">+ 菱形</button>
+    <button class="btn ghost" id="link" type="button">连线模式：关</button>
+    <button class="btn ghost" id="del" type="button">删除选中</button>
+    <button class="btn ghost" id="export" type="button">导出 JSON</button>
+    <button class="btn ghost" id="import" type="button">导入</button>
+    <button class="btn ghost" id="clear" type="button">清空</button>
+    <input id="file" type="file" accept="application/json" style="display:none;">
+    <span class="muted" id="status">拖拽移动节点 · 双击改文字</span>
+  </div>
+</section>
+
+<section class="panel" style="padding:8px;">
+  <svg id="canvas" viewBox="0 0 800 460" width="100%" style="display:block;background:var(--bg);border:1px solid var(--border);border-radius:8px;touch-action:none;"></svg>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var NS='http://www.w3.org/2000/svg';
+  var state = {nodes:[], edges:[], sel:null, linkMode:false, from:null};
+  function svg(tag, attrs){ var n=document.createElementNS(NS,tag); for(var k in attrs) n.setAttribute(k,attrs[k]); return n; }
+  function nodeShape(n){
+    var g = svg('g',{style:'cursor:move;'});
+    var stroke = state.sel===n.id ? 'var(--accent)' : 'var(--border)';
+    var fill = state.sel===n.id ? 'var(--accent-soft)' : 'var(--surface)';
+    if (n.shape==='diamond') {
+      g.appendChild(svg('polygon',{points:(n.x+n.w/2)+','+n.y+' '+(n.x+n.w)+','+(n.y+n.h/2)+' '+(n.x+n.w/2)+','+(n.y+n.h)+' '+n.x+','+(n.y+n.h/2), fill:fill, stroke:stroke, 'stroke-width':state.sel===n.id?2:1}));
+    } else {
+      g.appendChild(svg('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:n.shape==='round'?n.h/2:8,fill:fill,stroke:stroke,'stroke-width':state.sel===n.id?2:1}));
+    }
+    var t = svg('text',{x:n.x+n.w/2,y:n.y+n.h/2+5,'text-anchor':'middle','font-size':13,fill:'var(--foreground)','pointer-events':'none'});
+    t.textContent = n.text; g.appendChild(t);
+    var pt = svg('circle',{cx:n.x+n.w/2,cy:n.y+n.h/2,r:4,fill:'var(--accent)','pointer-events':'none',opacity:state.linkMode&&state.from===n.id?1:0});
+    g.appendChild(pt);
+    return g;
+  }
+  function render(){
+    var c=$('canvas'); c.innerHTML='';
+    var defs = svg('defs');
+    var m = svg('marker',{id:'fl-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'});
+    m.appendChild(svg('path',{d:'M1 1L9 5L1 9',fill:'none',stroke:'var(--muted-foreground)','stroke-width':1.5}));
+    defs.appendChild(m); c.appendChild(defs);
+    state.edges.forEach(function(e){
+      var a = state.nodes.find(function(n){return n.id===e.from;}), b = state.nodes.find(function(n){return n.id===e.to;});
+      if(!a||!b) return;
+      c.appendChild(svg('line',{x1:a.x+a.w/2,y1:a.y+a.h/2,x2:b.x+b.w/2,y2:b.y+b.h/2,stroke:'var(--muted-foreground)','stroke-width':1.5,'marker-end':'url(#fl-arrow)','pointer-events':'none'}));
+    });
+    state.nodes.forEach(function(n){
+      var g = nodeShape(n);
+      g.addEventListener('pointerdown', function(ev){
+        ev.stopPropagation();
+        if (state.linkMode) {
+          if (state.from===null) { state.from=n.id; }
+          else if (state.from!==n.id) { state.edges.push({from:state.from,to:n.id}); state.from=null; }
+          render(); return;
+        }
+        state.sel=n.id;
+        var pt = c.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY;
+        var sp = pt.matrixTransform(c.getScreenCTM().inverse());
+        var dx = sp.x-n.x, dy = sp.y-n.y;
+        function move(e2){
+          var p2=c.createSVGPoint(); p2.x=e2.clientX; p2.y=e2.clientY;
+          var s2=p2.matrixTransform(c.getScreenCTM().inverse());
+          n.x=Math.max(0,Math.min(760,s2.x-dx)); n.y=Math.max(0,Math.min(420,s2.y-dy));
+          render();
+        }
+        function up(){ window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); }
+        window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+        render();
+      });
+      g.addEventListener('dblclick', function(){
+        var v = prompt('节点文字', n.text);
+        if (v !== null) { n.text=v; render(); }
+      });
+      c.appendChild(g);
+    });
+    TB.status('status', state.nodes.length + ' 节点 · ' + state.edges.length + ' 连线' + (state.linkMode?' · 连线模式已开':''));
+  }
+  function add(shape){
+    var n = {id:Date.now()+Math.random(), x:60+(state.nodes.length%5)*120, y:60+Math.floor(state.nodes.length/5)*90, w:120, h:52, shape:shape, text:shape==='diamond'?'判断':'步骤 '+(state.nodes.length+1)};
+    state.nodes.push(n); state.sel=n.id; render();
+  }
+  document.querySelectorAll('.add').forEach(function(b){ b.addEventListener('click', function(){ add(b.getAttribute('data-s')); }); });
+  $('canvas').addEventListener('pointerdown', function(){ state.sel=null; state.from=null; render(); });
+  $('link').addEventListener('click', function(){
+    state.linkMode=!state.linkMode; state.from=null;
+    this.textContent='连线模式：'+(state.linkMode?'开':'关');
+    this.classList.toggle('ghost', !state.linkMode);
+    render();
+  });
+  $('del').addEventListener('click', function(){
+    state.nodes=state.nodes.filter(function(n){return n.id!==state.sel;});
+    state.edges=state.edges.filter(function(e){return e.from!==state.sel&&e.to!==state.sel;});
+    state.sel=null; render();
+  });
+  $('clear').addEventListener('click', function(){ if(confirm('清空画布？')){ state.nodes=[];state.edges=[];state.sel=null;render(); } });
+  $('export').addEventListener('click', function(){ TB.download('flow.json', new Blob([JSON.stringify({nodes:state.nodes,edges:state.edges},null,2)],{type:'application/json'})); });
+  $('import').addEventListener('click', function(){ $('file').click(); });
+  $('file').addEventListener('change', function(){
+    this.files[0].text().then(function(t){ var d=JSON.parse(t); state.nodes=d.nodes||[]; state.edges=d.edges||[]; state.sel=null; render(); })
+      .catch(function(e){ alert('导入失败：'+e.message); });
+    this.value='';
+  });
+  state.nodes = [
+    {id:1,x:80,y:190,w:120,h:52,shape:'round',text:'开始'},
+    {id:2,x:300,y:190,w:130,h:56,shape:'diamond',text:'条件判断'},
+    {id:3,x:540,y:110,w:120,h:52,shape:'rect',text:'执行 A'},
+    {id:4,x:540,y:270,w:120,h:52,shape:'rect',text:'执行 B'}
+  ];
+  state.edges = [{from:1,to:2},{from:2,to:3},{from:2,to:4}];
+  render();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

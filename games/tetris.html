@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>俄罗斯方块</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>俄罗斯方块</h1><p>← → 移动 · ↑ 旋转 · ↓ 加速 · 空格直落 · P 暂停</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <button class="btn" id="start" type="button">开始 / 重开</button>
+    <button class="btn ghost" id="pause" type="button">暂停</button>
+    <span class="muted" id="score"></span>
+  </div>
+  <div class="row" style="align-items:flex-start;gap:16px;">
+    <canvas id="cv" width="240" height="480" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;"></canvas>
+    <div>
+      <div class="muted">下一个</div>
+      <canvas id="next" width="100" height="80" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;margin-top:4px;"></canvas>
+      <div class="muted" id="help" style="margin-top:12px;max-width:180px;">消除行数越多等级越高，下落越快。按 P 暂停。</div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var COLS=10, ROWS=20, S=24;
+  var $=function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d'), nc=$('next'), nctx=nc.getContext('2d');
+  var SHAPES=[
+    [[1,1,1,1]], [[1,1],[1,1]], [[0,1,0],[1,1,1]],
+    [[0,1,1],[1,1,0]], [[1,1,0],[0,1,1]], [[1,0,0],[1,1,1]], [[0,0,1],[1,1,1]]
+  ];
+  var COLORS=['','#2f6feb','#d99a1e','#8b5cf6','#2e9e5b','#e8704f','#14a08a','#db5fa5'];
+  var board, cur, nxt, score, lines, level, timer, running, paused;
+  function col(n,d){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||d; }
+  function blank(){ return Array.from({length:ROWS},function(){return new Array(COLS).fill(0);}); }
+  function make(){ var k=1+Math.floor(Math.random()*SHAPES.length); return {k:k, m:SHAPES[k-1].map(function(r){return r.slice();}), x:3, y:0}; }
+  function fit(p, dx, dy, m){
+    m=m||p.m;
+    for(var r=0;r<m.length;r++) for(var c=0;c<m[r].length;c++){
+      if(!m[r][c]) continue;
+      var x=p.x+c+dx, y=p.y+r+dy;
+      if(x<0||x>=COLS||y>=ROWS||(y>=0&&board[y][x])) return false;
+    }
+    return true;
+  }
+  function rot(m){ var r=m.length, c=m[0].length, o=Array.from({length:c},function(){return new Array(r).fill(0);}); for(var i=0;i<r;i++) for(var j=0;j<c;j++) o[j][r-1-i]=m[i][j]; return o; }
+  function lock(){
+    for(var r=0;r<cur.m.length;r++) for(var c=0;c<cur.m[r].length;c++){
+      if(cur.m[r][c] && cur.y+r>=0) board[cur.y+r][cur.x+c]=cur.k;
+    }
+    var kept=[];
+    for(var y=0;y<ROWS;y++) if(board[y].some(function(v){return !v;})) kept.push(board[y]);
+    var cleared=ROWS-kept.length;
+    if(cleared){
+      lines+=cleared; score+=[0,100,300,500,800][cleared]*level; level=Math.floor(lines/10)+1;
+      while(kept.length<ROWS) kept.unshift(new Array(COLS).fill(0));
+      board=kept;
+    }
+    cur=nxt; nxt=make();
+    if(!fit(cur,0,0)){ running=false; clearInterval(timer); $('score').textContent='游戏结束 · 得分 '+score+' · '+lines+' 行'; }
+    else schedule(); draw();
+  }
+  function down(){
+    if(fit(cur,0,1)){ cur.y++; draw(); }
+    else lock();
+  }
+  function hard(){ while(fit(cur,0,1)) cur.y++; lock(); }
+  function schedule(){ clearInterval(timer); if(running&&!paused) timer=setInterval(down, Math.max(90, 600-(level-1)*55)); }
+  function drawCell(c,x,y,k){ c.fillStyle=COLORS[k]||'#888'; c.fillRect(x*S+1,y*S+1,S-2,S-2); }
+  function draw(){
+    ctx.fillStyle=col('--bg','#fff'); ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.strokeStyle=col('--border','#ddd'); ctx.lineWidth=0.5;
+    for(var i=0;i<=COLS;i++){ctx.beginPath();ctx.moveTo(i*S,0);ctx.lineTo(i*S,cv.height);ctx.stroke();}
+    for(var j=0;j<=ROWS;j++){ctx.beginPath();ctx.moveTo(0,j*S);ctx.lineTo(cv.width,j*S);ctx.stroke();}
+    board.forEach(function(row,y){ row.forEach(function(k,x){ if(k) drawCell(ctx,x,y,k); }); });
+    if(cur) cur.m.forEach(function(row,r){ row.forEach(function(k,c){ if(k&&cur.y+r>=0) drawCell(ctx,cur.x+c,cur.y+r,cur.k); }); });
+    nctx.fillStyle=col('--bg','#fff'); nctx.fillRect(0,0,nc.width,nc.height);
+    if(nxt) nxt.m.forEach(function(row,r){ row.forEach(function(k,c){ if(k) nctx.fillStyle=COLORS[nxt.k],nctx.fillRect(c*16+12,r*16+8,15,15); }); });
+  }
+  function start(){
+    board=blank(); score=0; lines=0; level=1; paused=false; running=true;
+    cur=make(); nxt=make(); $('pause').textContent='暂停';
+    $('score').textContent='得分 0 · 0 行 · 等级 1'; schedule(); draw();
+  }
+  document.addEventListener('keydown', function(e){
+    if(!running) return;
+    var k=e.key;
+    if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',' '].includes(k)) e.preventDefault();
+    if(k==='p'||k==='P'){ paused=!paused; $('pause').textContent=paused?'继续':'暂停'; schedule(); return; }
+    if(paused) return;
+    if(k==='ArrowLeft'&&fit(cur,-1,0)){cur.x--;draw();}
+    else if(k==='ArrowRight'&&fit(cur,1,0)){cur.x++;draw();}
+    else if(k==='ArrowDown') down();
+    else if(k==='ArrowUp'){
+      var nm=rot(cur.m);
+      if(fit(cur,0,0,nm)) cur.m=nm;
+      else if(fit(cur,-1,0,nm)){cur.x--;cur.m=nm;}
+      else if(fit(cur,1,0,nm)){cur.x++;cur.m=nm;}
+      draw();
+    }
+    else if(k===' ') hard();
+  });
+  $('start').addEventListener('click', start);
+  $('pause').addEventListener('click', function(){ if(!running) return; paused=!paused; this.textContent=paused?'继续':'暂停'; schedule(); });
+  start();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迷宫生成与求解</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>迷宫生成与求解</h1><p>DFS 回溯生成，BFS 最短路径搜索动画</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <button class="btn" id="gen" type="button">生成迷宫</button>
+    <button class="btn ghost" id="solve" type="button">BFS 求解</button>
+    <label class="muted">尺寸 <select id="size" style="padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"><option value="15">15×15</option><option value="21">21×21</option><option value="31">31×31</option></select></label>
+    <label class="muted">步/帧 <input id="speed" type="range" min="1" max="30" value="8" style="width:90px;accent-color:var(--accent);"></label>
+    <span class="muted" id="status"></span>
+  </div>
+  <canvas id="cv" width="540" height="540" style="width:100%;max-width:540px;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:block;"></canvas>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d'), N=15, grid=[], visited=[], path=[], queue=[], parent=new Map(), solving=false, raf=0;
+  function col(n,d){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||d; }
+  function idx(r,c){ return r*N+c; }
+  function generate(){
+    cancelAnimationFrame(raf); solving=false;
+    N=+$('size').value;
+    cv.width=cv.height=540;
+    grid=Array.from({length:N},function(){return new Array(N).fill(0);});
+    var stack=[[1,1]]; grid[1][1]=1;
+    var dirs=[[0,2],[2,0],[0,-2],[-2,0]];
+    while(stack.length){
+      var cur=stack[stack.length-1], opts=[];
+      dirs.forEach(function(d){
+        var r=cur[0]+d[0], c=cur[1]+d[1];
+        if(r>0&&r<N-1&&c>0&&c<N-1&&!grid[r][c]) opts.push([r,c,cur[0]+d[0]/2,cur[1]+d[1]/2]);
+      });
+      if(!opts.length){ stack.pop(); continue; }
+      var pick=opts[Math.floor(Math.random()*opts.length)];
+      grid[pick[2]][pick[3]]=1; grid[pick[0]][pick[1]]=1;
+      stack.push([pick[0],pick[1]]);
+    }
+    visited=[]; path=[]; parent.clear();
+    $('status').textContent='迷宫已生成，点击 BFS 求解';
+    draw();
+  }
+  function draw(){
+    var cs=540/N;
+    ctx.fillStyle=col('--bg','#fff'); ctx.fillRect(0,0,540,540);
+    grid.forEach(function(row,r){ row.forEach(function(v,c){
+      if(v) return;
+      ctx.fillStyle=col('--text','#222'); ctx.fillRect(c*cs,r*cs,cs+0.5,cs+0.5);
+    }); });
+    ctx.fillStyle=col('--accent-soft','#eaf1ff');
+    visited.forEach(function(k){ ctx.fillRect((k%N)*cs,Math.floor(k/N)*cs,cs+0.5,cs+0.5); });
+    ctx.fillStyle=col('--viz-series-3','#e8704f');
+    path.forEach(function(k){ ctx.fillRect((k%N)*cs+cs*0.2,Math.floor(k/N)*cs+cs*0.2,cs*0.6,cs*0.6); });
+    ctx.fillStyle=col('--viz-series-7','#2e9e5b'); ctx.fillRect(cs,cs,cs,cs);
+    ctx.fillStyle=col('--viz-series-8','#dc4c4c'); ctx.fillRect((N-2)*cs,(N-2)*cs,cs,cs);
+  }
+  function solve(){
+    if(!grid.length) return;
+    cancelAnimationFrame(raf); solving=true;
+    visited=[]; path=[]; parent.clear();
+    var start=idx(1,1), goal=idx(N-2,N-2);
+    queue=[start]; parent.set(start,-1); var seen=new Set([start]), done=false;
+    function frame(){
+      var per=+$('speed').value;
+      for(var s=0;s<per && queue.length && !done;s++){
+        var cur=queue.shift(); visited.push(cur);
+        if(cur===goal){ done=true; break; }
+        var r=Math.floor(cur/N), c=cur%N;
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+          var nr=r+d[0], nc=c+d[1];
+          if(nr>=0&&nr<N&&nc>=0&&nc<N&&grid[nr][nc]){
+            var k=idx(nr,nc);
+            if(!seen.has(k)){ seen.add(k); parent.set(k,cur); queue.push(k); }
+          }
+        });
+      }
+      draw();
+      if(done){
+        var k=goal; while(k!==-1){ path.unshift(k); k=parent.get(k); }
+        solving=false; draw(); $('status').textContent='最短路径 '+path.length+' 步';
+        return;
+      }
+      if(!queue.length){ solving=false; $('status').textContent='无可达路径'; return; }
+      raf=requestAnimationFrame(frame);
+    }
+    $('status').textContent='搜索中...'; raf=requestAnimationFrame(frame);
+  }
+  $('gen').addEventListener('click', generate);
+  $('solve').addEventListener('click', solve);
+  $('size').addEventListener('change', generate);
+  generate();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

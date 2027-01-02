@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON 转数据类型定义</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .grid-2{grid-template-columns:1fr 1fr;}
+  .langs{display:flex;gap:7px;flex-wrap:wrap;}
+  .langs button{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;font-size:12px;}
+  .langs button.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>JSON 转数据类型定义</h1><p>从示例 JSON 推导 TypeScript / Go / Java / Python / Swift 类型声明，合并数组元素字段</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="grid-2">
+    <div class="field"><label for="in">示例 JSON</label><textarea id="in" style="min-height:280px" spellcheck="false">{"id": 1, "name": "AHX", "active": true, "score": 9.5, "tags": ["工具", "本地"], "profile": {"city": "深圳", "vip": false}, "items": [{"sku": "A01", "qty": 2}, {"sku": "B02", "price": 19.9}]}</textarea></div>
+    <div class="field"><label for="out">生成的类型定义</label><textarea id="out" readonly style="min-height:280px"></textarea></div>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-top:8px;">
+    <div class="langs" id="langs"></div>
+    <div class="row"><button class="btn" id="copy" type="button">复制代码</button><span class="muted" id="status"></span></div>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var LANGS=[['ts','TypeScript'],['go','Go'],['java','Java'],['py','Python'],['swift','Swift']];
+  var lang='ts';
+  LANGS.forEach(function(p,i){
+    var b=document.createElement('button');b.textContent=p[1];b.type='button';b.className=i===0?'on':'';
+    b.addEventListener('click',function(){lang=p[0];document.querySelectorAll('#langs button').forEach(function(x){x.classList.remove('on');});b.classList.add('on');run();});
+    $('langs').appendChild(b);
+  });
+  function typeOf(v){
+    if(v===null)return 'null';
+    if(Array.isArray(v))return 'array';
+    return typeof v;
+  }
+  function mergeObjects(arr,visit){
+    var out={};
+    arr.forEach(function(o){
+      if(o&&typeof o==='object'&&!Array.isArray(o))Object.keys(o).forEach(function(k){out[k]=out[k]===undefined?o[k]:mergeTypes(out[k],o[k],visit);});
+    });
+    return out;
+  }
+  function mergeTypes(a,b,visit){
+    var ta=typeOf(a),tb=typeOf(b);
+    if(ta==='null')return b;
+    if(tb==='null')return a;
+    if(ta==='array'&&tb==='array')return [].concat(a,b);
+    if(ta==='object'&&tb==='object')return mergeObjects([a,b],visit);
+    if(ta===tb)return a;
+    if((ta==='int'||ta==='number')&&(tb==='int'||tb==='number'))return 0;
+    if((ta==='int'||ta==='number'||ta==='string')&&(tb==='int'||tb==='number'||tb==='string'))return '';
+    return null;
+  }
+  function normalize(v){
+    if(Array.isArray(v)){
+      if(!v.length)return [];
+      var merged=v.reduce(function(a,b){return mergeTypes(a,b);});
+      return merged===null?[]:[merged];
+    }
+    if(v&&typeof v==='object'){
+      var o={};Object.keys(v).forEach(function(k){o[k]=normalize(v[k]);});return o;
+    }
+    if(typeof v==='number')return Number.isInteger(v)?0:0.0;
+    return v;
+  }
+  function cap(s){return s.replace(/(^|[_-])([a-z0-9])/g,function(_,a,b){return b.toUpperCase();}).replace(/[^A-Za-z0-9_]/g,'');}
+  function gen(v,root){
+    var defs=[];
+    function typeStr(x,name,depth){
+      var t=typeOf(x);
+      if(t==='object'){
+        var c=cap(name||root)||'Root';
+        if(!defs.some(function(d){return d.name===c;}))defs.push({name:c,fields:Object.keys(x).map(function(k){return [k,typeStr(x[k],k,depth+1)];})});
+        return c;
+      }
+      if(t==='array'){
+        if(!x.length)return 'any[]';
+        var inner=typeStr(x[0],(name||'item').replace(/s$/,'')||'Item',depth+1);
+        return inner+'[]';
+      }
+      if(t==='number')return Number.isInteger(x)?'number':'number';
+      if(t==='int')return 'number';
+      if(t==='string')return 'string';
+      if(t==='boolean')return 'boolean';
+      return 'any';
+    }
+    var obj=v&&typeof v==='object'&&!Array.isArray(v)?v:{value:v};
+    var fields=Object.keys(obj).map(function(k){return [k,typeStr(obj[k],k,0)];});
+    defs.unshift({name:cap(root)||'Root',fields:fields});
+    var seen={},uniq=[];
+    defs.forEach(function(d){if(!seen[d.name]){seen[d.name]=1;uniq.push(d);}});
+    return {defs:uniq,fields:fields};
+  }
+  function emit(v){
+    var r=gen(v,'Root');
+    if(lang==='ts')return r.defs.map(function(d){
+      return 'export interface '+d.name+' {\n'+d.fields.map(function(f){return '  '+JSON.stringify(f[0])+': '+f[1]+';';}).join('\n')+'\n}';
+    }).join('\n\n');
+    if(lang==='go')return r.defs.map(function(d){
+      return 'type '+d.name+' struct {\n'+d.fields.map(function(f){return '  '+cap(f[0])+' '+({string:'string',number:'float64',boolean:'bool','any':'interface{}'}[f[1]]||f[1])+' `json:"'+f[0]+'"`';}).join('\n')+'\n}';
+    }).join('\n\n');
+    if(lang==='java')return r.defs.map(function(d){
+      return 'public class '+d.name+' {\n'+d.fields.map(function(f){return '  private '+({string:'String',number:'Double',boolean:'Boolean','any':'Object'}[f[1]]||f[1])+' '+f[0]+';';}).join('\n')+'\n}';
+    }).join('\n\n');
+    if(lang==='py')return r.defs.map(function(d){
+      return 'from dataclasses import dataclass\n\n@dataclass\nclass '+d.name+':\n'+d.fields.map(function(f){return '  '+f[0]+': '+({string:'str',number:'float',boolean:'bool','any':'object'}[f[1]]||f[1])+' = None';}).join('\n');
+    }).join('\n\n');
+    if(lang==='swift')return r.defs.map(function(d){
+      return 'struct '+d.name+': Codable {\n'+d.fields.map(function(f){return '  let '+f[0]+': '+({string:'String',number:'Double',boolean:'Bool','any':'Any'}[f[1]]||f[1])+'?';}).join('\n')+'\n}';
+    }).join('\n\n');
+    return '';
+  }
+  function run(){
+    try{
+      var v=normalize(JSON.parse($('in').value));
+      $('out').value=emit(v);
+      TB.status('status','已生成 '+lang.toUpperCase()+' 类型定义');
+    }catch(e){TB.status('status','JSON 错误：'+e.message,true);}
+  }
+  $('in').addEventListener('input',run);
+  $('copy').addEventListener('click',function(){TB.copy($('out').value,this);});
+  run();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>主题切换样式表</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>主题切换样式表</h1><p>CSS 变量驱动的浅色 / 深色 / 跟随系统，全站同步</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:14px;">
+    <button class="btn mode" data-v="light" type="button">浅色</button>
+    <button class="btn ghost mode" data-v="dark" type="button">深色</button>
+    <button class="btn ghost mode" data-v="auto" type="button">跟随系统</button>
+    <span class="muted" id="state"></span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;" id="swatches"></div>
+</section>
+
+<section class="panel">
+  <strong style="font-size:14px;">可复制的样式模板</strong>
+  <div class="field" style="margin-top:10px;"><textarea id="code" readonly style="min-height:220px;"></textarea></div>
+  <div class="row"><button class="btn ghost" id="copy" type="button">复制 CSS</button><button class="btn ghost" id="copyjs" type="button">复制 JS</button></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var VARS = ['--bg','--surface','--surface-alt','--text','--text-sub','--border','--accent','--accent-soft','--viz-series-1','--viz-series-2','--viz-series-3'];
+  function swatches(){
+    var box=$('swatches'); box.innerHTML='';
+    VARS.forEach(function(v){
+      var val = getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+      var item = TB.el('div','panel'); item.style.cssText='margin:0;padding:8px;';
+      var c = TB.el('div'); c.style.cssText='height:36px;border-radius:6px;border:1px solid var(--border);background:'+val+';';
+      item.appendChild(c);
+      item.appendChild(TB.el('div','muted',v));
+      item.appendChild(TB.el('code','',val));
+      box.appendChild(item);
+    });
+  }
+  function sync(){
+    var pref = localStorage.getItem('site-theme') || 'auto';
+    var actual = pref==='auto'
+      ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : pref;
+    document.documentElement.setAttribute('data-theme', actual);
+    document.querySelectorAll('.mode').forEach(function(b){ b.classList.toggle('ghost', b.getAttribute('data-v')!==pref); });
+    $('state').textContent = '当前生效：' + actual + ' · 偏好：' + pref;
+    swatches();
+  }
+  document.querySelectorAll('.mode').forEach(function(b){
+    b.addEventListener('click', function(){
+      var v = b.getAttribute('data-v');
+      if (v === 'auto') localStorage.removeItem('site-theme');
+      else localStorage.setItem('site-theme', v);
+      sync();
+    });
+  });
+  window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync);
+  $('code').value = [
+    ':root {',
+    '  --bg: #f7f8fa; --surface: #fff; --text: #1c2028; --border: #e2e6ed; --accent: #2f6feb;',
+    '}',
+    ':root[data-theme="dark"] {',
+    '  --bg: #12151b; --surface: #1a1f28; --text: #e8ecf3; --border: #2c3442; --accent: #6c9dff;',
+    '}',
+    'html, body { background: var(--bg); color: var(--text); }'
+  ].join('\n');
+  $('copy').addEventListener('click', function(){ TB.copy($('code').value, this); });
+  $('copyjs').addEventListener('click', function(){
+    TB.copy("var t = localStorage.getItem('site-theme') ||\n  (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');\ndocument.documentElement.setAttribute('data-theme', t);", this);
+  });
+  sync();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

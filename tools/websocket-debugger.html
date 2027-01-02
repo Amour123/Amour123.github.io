@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebSocket 调试台</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>WebSocket 调试台</h1><p>原生 WebSocket 连接管理、消息收发与日志留存</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <input id="url" value="wss://echo.websocket.events/" placeholder="ws:// 或 wss:// 地址" style="flex:1;min-width:200px;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;">
+    <button class="btn" id="connect" type="button">连接</button>
+    <button class="btn ghost" id="disconnect" type="button">断开</button>
+    <span class="tag" id="state">未连接</span>
+  </div>
+  <div class="row">
+    <input id="msg" value="Hello WebSocket" placeholder="要发送的消息" style="flex:1;min-width:200px;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;">
+    <button class="btn ghost" id="send" type="button">发送</button>
+    <button class="btn ghost" id="clear" type="button">清空日志</button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:8px;"><strong style="font-size:14px;">消息日志</strong><span class="muted" id="count"></span></div>
+  <div id="log" style="max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:6px;font-family:ui-monospace,monospace;font-size:12px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var ws = null, n = 0;
+  function setState(s, color){
+    var el = $('state'); el.textContent = s;
+    el.style.cssText = 'padding:2px 8px;' + (color || '');
+  }
+  function log(type, text){
+    n++;
+    var row = TB.el('div');
+    row.style.cssText = 'padding:7px 9px;border:1px solid var(--border);border-radius:6px;white-space:pre-wrap;word-break:break-all;';
+    var color = type === 'RECV' ? 'var(--accent)' : type === 'SEND' ? 'var(--ok-text)' : type === 'ERROR' ? 'var(--wip-text)' : 'var(--text-sub)';
+    var head = TB.el('span','', new Date().toLocaleTimeString('zh-CN') + '  ' + type + '  ',);
+    head.style.color = color; head.style.fontWeight = '600';
+    row.appendChild(head);
+    row.appendChild(TB.el('span','', text));
+    $('log').appendChild(row);
+    $('log').scrollTop = $('log').scrollHeight;
+    $('count').textContent = n + ' 条';
+  }
+  $('connect').addEventListener('click', function(){
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    try { ws = new WebSocket($('url').value.trim()); }
+    catch(e){ log('ERROR', e.message); return; }
+    setState('连接中...');
+    ws.onopen = function(){ setState('已连接', 'background:var(--ok-bg);color:var(--ok-text);'); log('OPEN', $('url').value); };
+    ws.onmessage = function(e){ log('RECV', e.data); };
+    ws.onerror = function(){ log('ERROR', '连接错误或握手失败'); };
+    ws.onclose = function(e){ setState('已断开 (' + e.code + ')'); log('CLOSE', 'code=' + e.code + ' reason=' + (e.reason||'-')); };
+  });
+  $('disconnect').addEventListener('click', function(){ if (ws) ws.close(); });
+  $('send').addEventListener('click', function(){
+    if (!ws || ws.readyState !== 1) { log('ERROR', '尚未建立连接'); return; }
+    ws.send($('msg').value); log('SEND', $('msg').value);
+  });
+  $('msg').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('send').click(); });
+  $('clear').addEventListener('click', function(){ $('log').innerHTML=''; n=0; $('count').textContent='0 条'; });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

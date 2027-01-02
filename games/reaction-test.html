@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>反应速度测试</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>反应速度测试</h1><p>随机延迟变绿后立刻点击，5 次取平均</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div id="pad" style="height:220px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;cursor:pointer;user-select:none;">点击开始</div>
+  <div class="row" style="margin-top:12px;"><button class="btn ghost" id="reset" type="button">重置</button><span class="muted" id="status"></span></div>
+  <div id="results" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var pad=document.getElementById('pad'), phase='idle', t0=0, timer=null, list=[];
+  function set(color, text, p){ pad.style.background=color; pad.textContent=text; phase=p; }
+  function start(){
+    clearTimeout(timer);
+    set('var(--wip-bg)','等待变绿，别抢跑...','wait');
+    timer=setTimeout(function(){ t0=performance.now(); set('var(--ok-bg)','现在点击！','go'); }, 1000+Math.random()*2500);
+  }
+  function paint(list){
+    var box=document.getElementById('results'); box.innerHTML='';
+    list.forEach(function(v,i){ box.appendChild(TB.tag('第'+(i+1)+'次 '+v+' ms')); });
+    if(list.length){
+      var avg=Math.round(list.reduce(function(a,b){return a+b;},0)/list.length);
+      box.appendChild(TB.tag('平均 '+avg+' ms','font-weight:600;'));
+    }
+  }
+  pad.addEventListener('click', function(){
+    if(phase==='idle' || phase==='done') { list=[]; paint(list); start(); return; }
+    if(phase==='wait') { clearTimeout(timer); set('var(--wip-bg)','抢跑了！点击重新开始','idle'); document.getElementById('status').textContent='变绿前点击无效'; return; }
+    if(phase==='go'){
+      var ms=Math.round(performance.now()-t0);
+      list.push(ms); paint(list);
+      document.getElementById('status').textContent='本次 '+ms+' ms';
+      if(list.length>=5){ set('var(--accent-soft)','完成！点击再来一轮','done'); }
+      else start();
+    }
+  });
+  document.getElementById('reset').addEventListener('click', function(){ clearTimeout(timer); list=[]; paint(list); set('var(--surface-alt)','点击开始','idle'); document.getElementById('status').textContent=''; });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

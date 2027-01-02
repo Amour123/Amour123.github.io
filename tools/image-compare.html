@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图片滑动对比</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .cmp{position:relative;width:100%;max-width:900px;aspect-ratio:16/10;background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;overflow:hidden;user-select:none;touch-action:none;margin:0 auto;}
+  .cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;}
+  .cmp .after{clip-path:inset(0 0 0 50%);}
+  .line{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.5);cursor:ew-resize;transform:translateX(-1px);}
+  .handle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%;background:#fff;color:#1c2028;display:grid;place-items:center;font-weight:700;box-shadow:0 2px 12px rgba(0,0,0,.35);pointer-events:none;}
+  .lbl{position:absolute;top:12px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;pointer-events:none;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>图片滑动对比</h1><p>拖动分割线对比前后两张图，所有处理在本地完成</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="flex-wrap:wrap;">
+    <div class="field" style="flex:1 1 220px;"><label>原图 (Before)</label><input id="before" type="file" accept="image/*"></div>
+    <div class="field" style="flex:1 1 220px;"><label>对比图 (After)</label><input id="after" type="file" accept="image/*"></div>
+    <div class="field" style="flex:0 0 150px;"><label>分割位置</label><input id="pos" type="range" min="0" max="100" value="50"></div>
+    <span class="muted" id="status">请选择两张图片</span>
+  </div>
+</section>
+<section class="panel">
+  <div class="cmp" id="cmp">
+    <img id="imgB" alt="原图">
+    <img id="imgA" class="after" alt="对比图">
+    <div class="lbl" style="left:12px;">Before</div>
+    <div class="lbl" style="right:12px;">After</div>
+    <div class="line" id="line"><div class="handle">⇄</div></div>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var pct=50, dragging=false;
+function setPos(p){
+  pct=Math.max(0,Math.min(100,p));
+  $('imgA').style.clipPath='inset(0 0 0 '+pct+'%)';
+  $('line').style.left=pct+'%';
+  $('pos').value=Math.round(pct);
+}
+function readFile(input,img,cb){
+  var f=input.files[0]; if(!f)return;
+  var r=new FileReader();
+  r.onload=function(){ img.onload=cb; img.src=r.result; };
+  r.readAsDataURL(f);
+}
+$('before').onchange=function(){ readFile(this,$('imgB'),function(){ TB.status('status','已载入原图'); }); };
+$('after').onchange=function(){ readFile(this,$('imgA'),function(){ TB.status('status','已载入对比图'); }); };
+$('pos').addEventListener('input',function(){ setPos(+this.value); });
+var cmp=$('cmp');
+function updateFromEvent(e){
+  var rect=cmp.getBoundingClientRect();
+  var x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
+  setPos(x/rect.width*100);
+}
+cmp.addEventListener('pointerdown',function(e){ dragging=true; cmp.setPointerCapture(e.pointerId); updateFromEvent(e); });
+cmp.addEventListener('pointermove',function(e){ if(dragging)updateFromEvent(e); });
+cmp.addEventListener('pointerup',function(){ dragging=false; });
+cmp.addEventListener('pointercancel',function(){ dragging=false; });
+setPos(50);
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

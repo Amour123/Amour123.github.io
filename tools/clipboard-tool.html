@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>剪贴板暂存</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>剪贴板暂存</h1><p>当前剪贴板读写与本地片段历史 · localStorage 持久化</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="field"><label for="input">编辑区</label><textarea id="input" placeholder="输入或从剪贴板读取..." style="min-height:110px;"></textarea></div>
+  <div class="row">
+    <button class="btn" id="read" type="button">读取剪贴板</button>
+    <button class="btn ghost" id="add" type="button">存入历史</button>
+    <button class="btn ghost" id="copy" type="button">复制编辑区</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <input id="kw" placeholder="搜索片段" style="flex:1;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <button class="btn ghost" id="clear" type="button">清空历史</button>
+    <span class="muted" id="count"></span>
+  </div>
+  <div id="list" style="display:flex;flex-direction:column;gap:8px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var KEY = 'clipboard-history';
+  function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; } }
+  function save(a){ localStorage.setItem(KEY, JSON.stringify(a.slice(0,100))); render(); }
+  function render(){
+    var kw = $('kw').value.toLowerCase();
+    var all = load().filter(function(x){ return !kw || x.text.toLowerCase().includes(kw); });
+    $('count').textContent = all.length + ' 条';
+    var box = $('list'); box.innerHTML = '';
+    if (!all.length) { box.appendChild(TB.el('div','muted','暂无片段')); return; }
+    all.forEach(function(x){
+      var row = TB.el('div','panel'); row.style.cssText='padding:10px 12px;margin:0;';
+      var head = TB.el('div','row'); head.style.justifyContent='space-between';
+      head.appendChild(TB.el('span','muted', new Date(x.time).toLocaleString('zh-CN') + ' · ' + x.text.length + ' 字符'));
+      var tools = TB.el('div','row');
+      var c = TB.btn('复制', true), d = TB.btn('删除', true);
+      c.style.cssText = d.style.cssText = 'font-size:11px;padding:2px 8px;';
+      c.addEventListener('click', function(){ TB.copy(x.text, c); });
+      d.addEventListener('click', function(){ save(load().filter(function(y){ return y.time !== x.time || y.text !== x.text; })); });
+      tools.appendChild(c); tools.appendChild(d); head.appendChild(tools);
+      row.appendChild(head);
+      var pre = TB.el('div','', x.text.slice(0,500) + (x.text.length>500?' …':''));
+      pre.style.cssText='white-space:pre-wrap;word-break:break-word;margin-top:6px;font-family:ui-monospace,monospace;font-size:12px;';
+      row.appendChild(pre);
+      box.appendChild(row);
+    });
+  }
+  $('read').addEventListener('click', function(){
+    navigator.clipboard.readText().then(function(t){ $('input').value = t; TB.status('status','已读取 ' + t.length + ' 字符'); })
+      .catch(function(){ TB.status('status','读取剪贴板需要用户授权，或直接粘贴到编辑区',true); });
+  });
+  $('add').addEventListener('click', function(){
+    var t = $('input').value;
+    if (!t.trim()) { TB.status('status','编辑区为空',true); return; }
+    save([{text:t, time:Date.now()}].concat(load()));
+    TB.status('status','已存入历史');
+  });
+  $('copy').addEventListener('click', function(){ TB.copy($('input').value, this); });
+  $('clear').addEventListener('click', function(){ if(confirm('清空全部历史片段？')) save([]); });
+  $('kw').addEventListener('input', render);
+  render();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

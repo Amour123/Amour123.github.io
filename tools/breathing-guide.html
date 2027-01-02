@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>呼吸引导</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .stage{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:34px 16px;gap:22px;}
+  .circle{width:220px;height:220px;border-radius:50%;display:grid;place-items:center;position:relative;
+    background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--accent) 38%,transparent),color-mix(in srgb,var(--accent) 12%,transparent));
+    border:2px solid color-mix(in srgb,var(--accent) 45%,transparent);
+    box-shadow:0 0 0 20px color-mix(in srgb,var(--accent) 5%,transparent),0 0 60px color-mix(in srgb,var(--accent) 15%,transparent);
+    transition:transform linear,box-shadow linear;transform:scale(.62);}
+  .circle strong{font-size:30px;letter-spacing:.06em;}
+  .circle span{position:absolute;bottom:42px;font-size:13px;color:var(--text-sub);}
+  .dots{display:flex;gap:8px;}
+  .dots i{width:8px;height:8px;border-radius:50%;background:var(--border);}
+  .dots i.on{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 15%,transparent);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>呼吸引导</h1><p>4-7-8 助眠、箱式呼吸与共振呼吸，跟随圆环节奏放松</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="justify-content:center;">
+    <button class="btn mode on" data-mode="478" type="button">4-7-8 助眠</button>
+    <button class="btn ghost mode" data-mode="box" type="button">箱式呼吸 4-4-4-4</button>
+    <button class="btn ghost mode" data-mode="coh" type="button">共振 5.5-5.5</button>
+    <button class="btn" id="start" type="button">开始</button>
+    <button class="btn ghost" id="reset" type="button">重置</button>
+  </div>
+  <div class="stage">
+    <div class="circle" id="circle"><strong id="phase">准备</strong><span id="seconds">—</span></div>
+    <div class="dots" id="dots"></div>
+    <div class="muted" id="status">点击「开始」，吸气时圆环扩张，呼气时收缩</div>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var PRESETS={
+    '478':{name:'4-7-8 助眠',phases:[['吸气',4,1],['屏息',7,1],['呼气',8,.62]]},
+    'box':{name:'箱式呼吸',phases:[['吸气',4,1],['屏息',4,1],['呼气',4,.62],['屏息',4,.62]]},
+    'coh':{name:'共振呼吸',phases:[['吸气',5.5,1],['呼气',5.5,.62]]}
+  };
+  var mode='478', running=false, raf=0, startedAt=0, totalDur=0, phaseIdx=0, phaseStart=0;
+  function phases(){return PRESETS[mode].phases;}
+  function total(){return phases().reduce(function(s,p){return s+p[1];},0);}
+  function dots(){
+    $('dots').innerHTML=phases().map(function(p,i){return '<i data-i="'+i+'"></i>';}).join('');
+  }
+  function stop(){
+    running=false;cancelAnimationFrame(raf);
+    $('start').textContent='开始';
+    $('circle').style.transition='transform .4s,box-shadow .4s';
+    $('circle').style.transform='scale(.62)';
+  }
+  function tick(now){
+    if(!running)return;
+    var elapsed=(now-startedAt)/1000;
+    var cyc=elapsed%total(), acc=0, idx=0, local=0;
+    for(var i=0;i<phases().length;i++){
+      var d=phases()[i][1];
+      if(cyc<acc+d){idx=i;local=cyc-acc;break;}
+      acc+=d;
+    }
+    if(idx!==phaseIdx){
+      phaseIdx=idx;phaseStart=now;
+      beep(idx===0?520:340);
+    }
+    var ph=phases()[idx], ratio=Math.min(1,local/ph[1]);
+    var from=idx===0?.62:phases()[idx-1][2], to=ph[2];
+    var scale=from+(to-from)*ratio;
+    $('circle').style.transition='none';
+    $('circle').style.transform='scale('+scale.toFixed(3)+')';
+    $('circle').style.boxShadow='0 0 0 '+Math.round(20*scale)+'px color-mix(in srgb,var(--accent) 6%,transparent),0 0 '+Math.round(70*scale)+'px color-mix(in srgb,var(--accent) 18%,transparent)';
+    $('phase').textContent=ph[0];
+    $('seconds').textContent=Math.ceil(ph[1]-local)+'s';
+    var di=$('dots').querySelectorAll('i');
+    for(var j=0;j<di.length;j++)di[j].classList.toggle('on',j===idx);
+    $('status').textContent=PRESETS[mode].name+' · 第 '+Math.floor(elapsed/total())+1+' 轮 · 总时长 '+format(elapsed);
+    raf=requestAnimationFrame(tick);
+  }
+  function format(s){var m=Math.floor(s/60);return m+':'+String(Math.floor(s%60)).padStart(2,'0');}
+  function beep(f){
+    try{
+      var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+      var ctx=new C(),o=ctx.createOscillator(),g=ctx.createGain();
+      o.frequency.value=f;o.type='sine';
+      g.gain.setValueAtTime(0.001,ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.12,ctx.currentTime+.02);
+      g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.28);
+      o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.3);
+      setTimeout(function(){ctx.close();},500);
+    }catch(e){}
+  }
+  document.querySelectorAll('.mode').forEach(function(b){
+    b.addEventListener('click',function(){
+      mode=b.dataset.mode;
+      document.querySelectorAll('.mode').forEach(function(x){x.classList.remove('on');x.classList.add('ghost');});
+      b.classList.add('on');b.classList.remove('ghost');
+      phaseIdx=-1;dots();stop();
+      $('phase').textContent='准备';$('seconds').textContent='—';
+      $('status').textContent=PRESETS[mode].name+' · 点击开始';
+    });
+  });
+  $('start').addEventListener('click',function(){
+    if(running){stop();$('status').textContent='已暂停';return;}
+    running=true;phaseIdx=-1;startedAt=performance.now();
+    $('start').textContent='暂停';raf=requestAnimationFrame(tick);
+  });
+  $('reset').addEventListener('click',function(){stop();phaseIdx=-1;$('phase').textContent='准备';$('seconds').textContent='—';$('status').textContent='已重置';});
+  dots();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

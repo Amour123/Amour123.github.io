@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIME 类型速查</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;}
+  th{background:var(--surface-alt);color:var(--text-sub);position:sticky;top:0;}
+  td code{font-family:ui-monospace,Menlo,Consolas,monospace;cursor:pointer;}
+  td code:hover{color:var(--accent);}
+  .wrap{max-height:480px;overflow:auto;border:1px solid var(--border);border-radius:10px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>MIME 类型速查</h1><p>按扩展名或 MIME 类型双向检索，点击任意条目复制</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row">
+    <input id="q" placeholder="输入扩展名或 MIME，如 .png / application/json / 视频" style="flex:1;min-width:200px;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);">
+    <span class="muted" id="status"></span>
+  </div>
+  <div class="wrap" style="margin-top:12px;"><table><thead><tr><th>扩展名</th><th>MIME 类型</th><th>说明</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var DATA=[
+    ['.html','text/html','HTML 文档'],['.css','text/css','CSS 样式表'],['.js','text/javascript','JavaScript'],['.mjs','text/javascript','ES Module'],
+    ['.json','application/json','JSON 数据'],['.xml','application/xml','XML 文档'],['.yaml','application/yaml','YAML 配置'],['.yml','application/yaml','YAML 配置'],
+    ['.txt','text/plain','纯文本'],['.csv','text/csv','CSV 表格'],['.md','text/markdown','Markdown'],['.svg','image/svg+xml','SVG 矢量图'],
+    ['.png','image/png','PNG 图片'],['.jpg','image/jpeg','JPEG 图片'],['.jpeg','image/jpeg','JPEG 图片'],['.gif','image/gif','GIF 动图'],
+    ['.webp','image/webp','WebP 图片'],['.avif','image/avif','AVIF 图片'],['.ico','image/x-icon','站点图标'],['.bmp','image/bmp','位图'],
+    ['.mp3','audio/mpeg','MP3 音频'],['.wav','audio/wav','WAV 音频'],['.ogg','audio/ogg','Ogg 音频'],['.m4a','audio/mp4','M4A 音频'],
+    ['.mp4','video/mp4','MP4 视频'],['.webm','video/webm','WebM 视频'],['.mov','video/quicktime','QuickTime 视频'],['.mkv','video/x-matroska','Matroska 视频'],
+    ['.pdf','application/pdf','PDF 文档'],['.zip','application/zip','ZIP 压缩包'],['.gz','application/gzip','GZIP 压缩'],['.7z','application/x-7z-compressed','7z 压缩包'],
+    ['.woff','font/woff','WOFF 字体'],['.woff2','font/woff2','WOFF2 字体'],['.ttf','font/ttf','TrueType 字体'],['.otf','font/otf','OpenType 字体'],
+    ['.wasm','application/wasm','WebAssembly'],['.sqlite','application/vnd.sqlite3','SQLite 数据库'],['.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Excel 工作簿'],
+    ['.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document','Word 文档'],['.pptx','application/vnd.openxmlformats-officedocument.presentationml.presentation','PowerPoint'],
+    ['.bin','application/octet-stream','通用二进制'],['.exe','application/vnd.microsoft.portable-executable','Windows 可执行程序']
+  ];
+  function render(){
+    var q=$('q').value.trim().toLowerCase();
+    var list=DATA.filter(function(d){return !q||d.join(' ').toLowerCase().indexOf(q)!==-1;});
+    $('rows').innerHTML=list.map(function(d){
+      return '<tr><td><code data-v="'+d[0]+'">'+d[0]+'</code></td><td><code data-v="'+d[1]+'">'+d[1]+'</code></td><td class="muted">'+d[2]+'</td></tr>';
+    }).join('')||'<tr><td colspan="3" class="muted">没有匹配项</td></tr>';
+    TB.status('status','显示 '+list.length+' / '+DATA.length+' 项 · 点击代码复制');
+  }
+  $('rows').addEventListener('click',function(e){var c=e.target.closest('code');if(c)TB.copy(c.dataset.v,null);});
+  $('q').addEventListener('input',render);
+  render();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

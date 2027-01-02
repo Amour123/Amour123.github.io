@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日历与节假日</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>日历与节假日</h1><p>月视图、公历节日标注与本地日程备忘</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <button class="btn ghost" id="prev" type="button">‹ 上月</button>
+    <strong id="title" style="font-size:16px;min-width:120px;text-align:center;"></strong>
+    <button class="btn ghost" id="next" type="button">下月 ›</button>
+    <button class="btn ghost" id="today" type="button">今天</button>
+  </div>
+  <div id="grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;"></div>
+</section>
+
+<section class="panel">
+  <strong id="sel-date" style="font-size:14px;"></strong>
+  <div class="field" style="margin-top:10px;"><textarea id="note" placeholder="这一天的备忘..." style="min-height:80px;"></textarea></div>
+  <div class="row"><button class="btn" id="save" type="button">保存备忘</button><span class="muted" id="status"></span></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var KEY = 'calendar-notes';
+  var FEST = {'01-01':'元旦','02-14':'情人节','03-08':'妇女节','03-12':'植树节','04-01':'愚人节','05-01':'劳动节','05-04':'青年节','06-01':'儿童节','07-01':'建党节','08-01':'建军节','09-10':'教师节','10-01':'国庆节','12-25':'圣诞节'};
+  var notes; try { notes = JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ notes = {}; }
+  var now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  var sel = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  function key(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function render(){
+    $('title').textContent = y + ' 年 ' + (m+1) + ' 月';
+    var g = $('grid'); g.innerHTML='';
+    ['日','一','二','三','四','五','六'].forEach(function(w){ g.appendChild(TB.el('div','muted',w)).style.textAlign='center'; });
+    var first = new Date(y,m,1).getDay(), days = new Date(y,m+1,0).getDate();
+    for (var i=0;i<first;i++) g.appendChild(TB.el('div',''));
+    for (var d=1;d<=days;d++){
+      let dt = new Date(y,m,d), k = key(dt), fd = FEST[k.slice(5)];
+      var cell = TB.el('div'); cell.style.cssText='min-height:64px;padding:6px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface);';
+      if (k===sel) cell.style.borderColor='var(--accent)';
+      if (k===key(now)) cell.style.background='var(--accent-soft)';
+      if (dt.getDay()===0 || dt.getDay()===6) cell.style.color='var(--wip-text)';
+      cell.appendChild(TB.el('div','',String(d)));
+      if (fd) cell.appendChild(TB.el('div','muted',fd));
+      if (notes[k]) cell.appendChild(TB.el('div','tag','备忘'));
+      cell.addEventListener('click', function(){ sel=k; $('sel-date').textContent = k + (fd?' · '+fd:''); $('note').value=notes[k]||''; TB.status('status',''); render(); });
+      g.appendChild(cell);
+    }
+  }
+  $('prev').addEventListener('click', function(){ m--; if(m<0){m=11;y--;} render(); });
+  $('next').addEventListener('click', function(){ m++; if(m>11){m=0;y++;} render(); });
+  $('today').addEventListener('click', function(){ now=new Date(); y=now.getFullYear(); m=now.getMonth(); sel=key(now); $('note').value=notes[sel]||''; render(); });
+  $('save').addEventListener('click', function(){
+    var v = $('note').value.trim();
+    if (v) notes[sel]=v; else delete notes[sel];
+    localStorage.setItem(KEY, JSON.stringify(notes));
+    TB.status('status','已保存 ' + sel); render();
+  });
+  $('sel-date').textContent = sel + (FEST[sel.slice(5)] ? ' · ' + FEST[sel.slice(5)] : '');
+  $('note').value = notes[sel] || '';
+  render();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fetch 请求面板</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>fetch 请求面板</h1><p>自定义方法、请求头与请求体，查看状态、耗时与响应 · 受同源/CORS 限制</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <select id="method" style="padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+      <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option>
+    </select>
+    <input id="url" placeholder="https://..." style="flex:1;min-width:200px;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;">
+    <button class="btn" id="go" type="button">发送</button>
+    <button class="btn ghost" id="abort" type="button">取消</button>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="headers">请求头（JSON 对象）</label><textarea id="headers" style="min-height:90px;">{"Content-Type": "application/json"}</textarea></div>
+    <div class="field"><label for="body">请求体</label><textarea id="body" style="min-height:90px;">{"hello": "world"}</textarea></div>
+  </div>
+  <div class="row" id="status"></div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">响应头</strong><span class="muted" id="meta"></span></div>
+  <textarea id="resp-headers" readonly style="width:100%;min-height:90px;padding:9px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:12px;"></textarea>
+  <div class="row" style="margin:12px 0 8px;"><strong style="font-size:14px;">响应体</strong><button class="btn ghost" id="copy" type="button">复制</button></div>
+  <textarea id="resp-body" readonly style="width:100%;min-height:220px;padding:9px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:12px;"></textarea>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var ctrl = null;
+  $('go').addEventListener('click', async function(){
+    var url = $('url').value.trim();
+    if (!/^https?:\/\//.test(url)) { TB.status('status','请输入 http(s) 地址',true); return; }
+    var headers = {};
+    try { headers = JSON.parse($('headers').value || '{}'); }
+    catch(e){ TB.status('status','请求头不是合法 JSON：'+e.message,true); return; }
+    var method = $('method').value;
+    ctrl = new AbortController();
+    var t0 = performance.now();
+    TB.status('status','请求中...');
+    try {
+      var r = await fetch(url, {
+        method: method, headers: headers, signal: ctrl.signal,
+        body: ['GET','HEAD'].includes(method) ? undefined : ($('body').value || undefined)
+      });
+      var ms = Math.round(performance.now() - t0);
+      var text = await r.text();
+      try { text = JSON.stringify(JSON.parse(text), null, 2); } catch(e) {}
+      var hs = [];
+      r.headers.forEach(function(v,k){ hs.push(k + ': ' + v); });
+      $('resp-headers').value = hs.join('\n') || '(无响应头)';
+      $('resp-body').value = text;
+      $('meta').textContent = r.status + ' ' + r.statusText + ' · ' + ms + ' ms · ' + text.length + ' 字符';
+      TB.status('status', r.ok ? '请求成功' : 'HTTP ' + r.status, !r.ok);
+    } catch(e) {
+      var ms2 = Math.round(performance.now() - t0);
+      $('resp-headers').value = ''; $('resp-body').value = ''; $('meta').textContent = ms2 + ' ms';
+      TB.status('status', e.name === 'AbortError' ? '已取消' : '请求失败：' + e.message + '（若为目标域未允许 CORS，需用代理或同源接口）', true);
+    }
+  });
+  $('abort').addEventListener('click', function(){ if (ctrl) ctrl.abort(); });
+  $('copy').addEventListener('click', function(){ TB.copy($('resp-body').value, this); });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

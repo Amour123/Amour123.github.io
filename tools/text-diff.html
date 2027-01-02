@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文本 Diff</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>文本 Diff</h1><p>逐行 LCS 对比、增删着色与差异统计 · 纯本地</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="grid-2">
+    <div class="field"><label for="left">原始文本（A）</label><textarea id="left" placeholder="粘贴原始文本..." style="min-height:130px;"></textarea></div>
+    <div class="field"><label for="right">对比文本（B）</label><textarea id="right" placeholder="粘贴修改后的文本..." style="min-height:130px;"></textarea></div>
+  </div>
+  <div class="row"><button class="btn" id="run" type="button">开始对比</button><button class="btn ghost" id="swap" type="button">交换</button><span class="muted" id="status">就绪</span></div>
+</section>
+
+<section class="panel">
+  <div class="row" id="stats" style="margin-bottom:10px;"></div>
+  <div id="diff" style="font-family:ui-monospace,monospace;font-size:12px;border:1px solid var(--border);border-radius:8px;overflow:auto;max-height:480px;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  function run(){
+    var a = $('left').value.split('\n'), b = $('right').value.split('\n');
+    if (a.length > 1200 || b.length > 1200) { TB.status('status','行数超过 1200，请拆分后对比',true); return; }
+    var n = a.length, m = b.length;
+    var dp = Array.from({length:n+1}, function(){ return new Uint16Array(m+1); });
+    for (var i=n-1;i>=0;i--) for (var j=m-1;j>=0;j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i+1][j+1]+1 : Math.max(dp[i+1][j], dp[i][j+1]);
+    }
+    var rows = [], x=0, y=0, same=0, del=0, add=0;
+    while (x<n || y<m) {
+      if (x<n && y<m && a[x]===b[y]) { rows.push([' ', x+1, y+1, a[x]]); same++; x++; y++; }
+      else if (y<m && (x===n || dp[x][y+1] >= dp[x+1][y])) { rows.push(['+', '', y+1, b[y]]); add++; y++; }
+      else { rows.push(['-', x+1, '', a[x]]); del++; x++; }
+    }
+    var out = $('diff'); out.innerHTML = '';
+    rows.forEach(function(r){
+      var line = TB.el('div');
+      line.style.cssText = 'display:flex;gap:8px;padding:2px 8px;white-space:pre;border-bottom:1px solid var(--border);';
+      if (r[0] === '+') line.style.background = 'var(--ok-bg)';
+      else if (r[0] === '-') line.style.background = 'var(--wip-bg)';
+      line.appendChild(TB.el('span','',r[0]));
+      line.appendChild(TB.el('span','muted',(r[1]||'  ').toString().padStart(4) + ' ' + (r[2]||'  ').toString().padStart(4)));
+      line.appendChild(TB.el('span','',r[3] || ' '));
+      out.appendChild(line);
+    });
+    TB.stats($('stats'), ['相同 '+same+' 行','新增 '+add+' 行','删除 '+del+' 行']);
+    TB.status('status', '对比完成，共 ' + rows.length + ' 行');
+  }
+  $('run').addEventListener('click', run);
+  $('swap').addEventListener('click', function(){ var t=$('left').value; $('left').value=$('right').value; $('right').value=t; run(); });
+  $('left').value = 'function hello() {\n  return "world";\n}\nconsole.log(hello());';
+  $('right').value = 'function hello(name) {\n  return "hello " + name;\n}\nconsole.log(hello("Ada"));';
+  run();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

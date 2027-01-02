@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图片 ↔ DataURL</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .drop{padding:22px;border:1.5px dashed var(--border);border-radius:12px;text-align:center;color:var(--text-sub);cursor:pointer;}
+  .drop:hover{border-color:var(--accent);}
+  .thumb{max-width:100%;max-height:180px;border-radius:10px;margin-top:10px;display:none;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>图片 ↔ DataURL</h1><p>拖入图片转 Base64 DataURL，可缩放压缩；也可把 DataURL 还原为图片文件</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="drop" id="drop">点击选择或拖入图片（PNG / JPG / WebP / SVG）</div>
+  <input id="file" type="file" accept="image/*" hidden>
+  <img id="thumb" class="thumb" alt="预览">
+  <div class="row" style="margin-top:12px;">
+    <label class="muted">输出格式 <select id="fmt" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option><option value="raw">保持原样</option></select></label>
+    <label class="muted">最大宽度 <input id="maxw" type="number" value="0" min="0" placeholder="0=不缩放" style="width:100px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"></label>
+    <label class="muted">品质 <input id="q" type="range" min="10" max="100" value="85"></label>
+    <button class="btn" id="convert" type="button">生成 DataURL</button>
+    <button class="btn ghost" id="restore" type="button">DataURL → 图片</button>
+  </div>
+</section>
+<section class="panel">
+  <div class="field"><label for="out">DataURL / Base64 文本</label><textarea id="out" style="min-height:150px" placeholder="粘贴 data:image/...;base64,... 可还原为图片" spellcheck="false"></textarea></div>
+  <div class="row"><button class="btn ghost" id="copy" type="button">复制 DataURL</button><button class="btn ghost" id="dl" type="button">下载图片</button><span class="muted" id="status">等待图片</span></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var rawData='', rawName='image';
+  function load(file){
+    if(!file||!file.type.startsWith('image/')){TB.status('status','请选择图片文件',true);return;}
+    rawName=file.name.replace(/\.[^.]+$/,'');
+    var reader=new FileReader();
+    reader.onload=function(){
+      rawData=reader.result;
+      $('thumb').src=rawData;$('thumb').style.display='block';
+      $('out').value=rawData;
+      TB.status('status',file.name+' · '+(file.size/1024).toFixed(1)+' KB · DataURL '+(rawData.length/1024).toFixed(1)+' KB');
+    };
+    reader.readAsDataURL(file);
+  }
+  $('file').addEventListener('change',function(){load(this.files[0]);});
+  $('drop').addEventListener('click',function(){$('file').click();});
+  $('drop').addEventListener('dragover',function(e){e.preventDefault();this.style.borderColor='var(--accent)';});
+  $('drop').addEventListener('dragleave',function(){this.style.borderColor='';});
+  $('drop').addEventListener('drop',function(e){e.preventDefault();this.style.borderColor='';load(e.dataTransfer.files[0]);});
+  $('convert').addEventListener('click',function(){
+    if(!rawData){TB.status('status','请先选择图片',true);return;}
+    var fmt=$('fmt').value, maxw=Number($('maxw').value)||0;
+    if(fmt==='raw'&&!maxw){$('out').value=rawData;TB.status('status','保持原样');return;}
+    var img=new Image();
+    img.onload=function(){
+      var scale=maxw&&img.width>maxw?maxw/img.width:1;
+      var w=Math.round(img.width*scale),h=Math.round(img.height*scale);
+      var c=document.createElement('canvas');c.width=w;c.height=h;
+      var g=c.getContext('2d');
+      if(fmt==='image/jpeg'){g.fillStyle='#fff';g.fillRect(0,0,w,h);}
+      g.drawImage(img,0,0,w,h);
+      var type=fmt==='raw'?img.src.slice(5,img.src.indexOf(';')):fmt;
+      var url=c.toDataURL(type,Number($('q').value)/100);
+      $('out').value=url;$('thumb').src=url;
+      TB.status('status','已转换 '+w+'×'+h+' · '+(url.length/1024).toFixed(1)+' KB');
+    };
+    img.onerror=function(){TB.status('status','图片解析失败',true);};
+    img.src=rawData;
+  });
+  $('restore').addEventListener('click',function(){
+    var s=$('out').value.trim();
+    if(!/^data:image\//.test(s)){TB.status('status','请粘贴完整的 data:image/... DataURL',true);return;}
+    $('thumb').src=s;$('thumb').style.display='block';rawData=s;
+    TB.status('status','已从 DataURL 还原图片 · '+(s.length/1024).toFixed(1)+' KB');
+  });
+  $('copy').addEventListener('click',function(){TB.copy($('out').value,this);});
+  $('dl').addEventListener('click',function(){
+    var s=$('out').value.trim();if(!/^data:image\//.test(s))return;
+    var ext=s.match(/^data:image\/([a-z0-9.+-]+)/i);
+    var a=document.createElement('a');a.href=s;a.download=rawName+'.'+(ext?ext[1].replace('jpeg','jpg'):'png');
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+  });
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

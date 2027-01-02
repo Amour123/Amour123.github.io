@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地文件解析</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>本地文件解析</h1><p>拖拽读取文本与日志，UTF-8/GBK 自动尝试，关键词筛选</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div id="drop" style="padding:32px;text-align:center;border:2px dashed var(--border);border-radius:12px;cursor:pointer;background:var(--bg);">
+    <strong style="font-size:15px;">拖放文件到这里，或点击选择</strong>
+    <p class="muted" style="margin:6px 0 0;">文件只在浏览器本地读取，不会上传</p>
+    <input id="picker" type="file" multiple style="display:none;">
+  </div>
+  <div class="row" style="margin-top:12px;" id="flist"></div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <strong id="fname" style="font-size:14px;">未选择文件</strong>
+    <input id="kw" placeholder="关键词过滤（按行）" style="flex:1;min-width:160px;padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+    <button class="btn ghost" id="copy" type="button">复制内容</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <textarea id="content" readonly spellcheck="false" style="width:100%;min-height:360px;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:12px;"></textarea>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var files = [], active = -1, fullText = '';
+  function fmtSize(n){ return n<1024 ? n+' B' : n<1048576 ? (n/1024).toFixed(1)+' KB' : (n/1048576).toFixed(2)+' MB'; }
+  function decode(buf){
+    try { return { text: new TextDecoder('utf-8', {fatal:true}).decode(buf), enc: 'UTF-8' }; }
+    catch(e) {
+      try { return { text: new TextDecoder('gbk').decode(buf), enc: 'GBK' }; }
+      catch(e2) { return { text: new TextDecoder().decode(buf), enc: '未知' }; }
+    }
+  }
+  function renderList(){
+    var box = $('flist'); box.innerHTML = '';
+    files.forEach(function(f, i){
+      var b = TB.btn((i===active?'● ':'') + f.name + ' (' + fmtSize(f.size) + ')', true);
+      b.style.fontSize = '12px';
+      b.addEventListener('click', function(){ active = i; renderList(); load(f); });
+      box.appendChild(b);
+    });
+    if (files.length > 1) box.appendChild(TB.tag('共 ' + files.length + ' 个 · ' + fmtSize(files.reduce(function(s,f){return s+f.size;},0))));
+  }
+  function applyFilter(){
+    var kw = $('kw').value;
+    if (!kw) { $('content').value = fullText; TB.status('status', fullText.split('\n').length + ' 行'); return; }
+    var lines = fullText.split('\n').filter(function(l){ return l.toLowerCase().includes(kw.toLowerCase()); });
+    $('content').value = lines.join('\n');
+    TB.status('status', '命中 ' + lines.length + ' 行');
+  }
+  function load(f){
+    $('fname').textContent = f.name + ' · ' + fmtSize(f.size) + ' · ' + (f.lastModified ? new Date(f.lastModified).toLocaleString('zh-CN') : '');
+    var reader = new FileReader();
+    reader.onload = function(){
+      var res = decode(reader.result);
+      fullText = res.text;
+      applyFilter();
+      TB.status('status', '编码 ' + res.enc + ' · ' + fullText.split('\n').length + ' 行');
+    };
+    reader.readAsArrayBuffer(f);
+  }
+  function add(list){
+    Array.from(list).forEach(function(f){ files.push(f); });
+    active = files.length - 1;
+    renderList();
+    if (active >= 0) load(files[active]);
+  }
+  var drop = $('drop');
+  drop.addEventListener('click', function(){ $('picker').click(); });
+  $('picker').addEventListener('change', function(){ add(this.files); this.value=''; });
+  ['dragenter','dragover'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.style.borderColor = 'var(--accent)'; }); });
+  ['dragleave','drop'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.style.borderColor = 'var(--border)'; }); });
+  drop.addEventListener('drop', function(e){ if (e.dataTransfer.files.length) add(e.dataTransfer.files); });
+  $('kw').addEventListener('input', applyFilter);
+  $('copy').addEventListener('click', function(){ TB.copy($('content').value, this); });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

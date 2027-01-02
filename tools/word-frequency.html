@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>词频统计</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .bar{height:7px;border-radius:99px;background:linear-gradient(90deg,#4a86f5,#6f5cf6);min-width:3px;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;}
+  th{color:var(--text-sub);font-size:12px;background:var(--surface-alt);}
+  .num{font-variant-numeric:tabular-nums;text-align:right;}
+  .wrap{max-height:400px;overflow:auto;border:1px solid var(--border);border-radius:10px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>词频统计</h1><p>英文单词、中文汉字与二字词统计，带可视化条形与 CSV 导出</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="in">待统计文本</label><textarea id="in" style="min-height:150px" placeholder="粘贴文章或日志...">工具站把常用工具装进浏览器。数据留在本地，打开即用。工具站支持明暗主题与快速跳转。</textarea></div>
+  <div class="row">
+    <select id="mode" aria-label="统计模式"><option value="en">英文单词</option><option value="cn1" selected>中文单字</option><option value="cn2">中文二字词</option><option value="all">中英混合</option></select>
+    <label class="muted">最少字数 <input id="min" type="number" min="1" max="20" value="1" style="width:64px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"></label>
+    <label class="muted"><input id="stop" type="checkbox" checked> 过滤常见停用词</label>
+    <button class="btn" id="run" type="button">统计</button>
+    <button class="btn ghost" id="csv" type="button">导出 CSV</button>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px;"><strong>高频词</strong><span class="muted" id="status"></span></div>
+  <div class="wrap"><table><thead><tr><th class="num">#</th><th>词条</th><th class="num">次数</th><th class="num">占比</th><th style="width:35%">分布</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var STOP = new Set(('的 了 和 是 在 我 有 与 及 或 也 都 就 不 这 那 一个 我们 你们 他们 it is are the a an of to and in on for with that this be as at by or from').split(' '));
+  var data=[];
+  function tokenize(text,mode,min){
+    var arr=[];
+    if(mode==='en'||mode==='all'){
+      (text.match(/[A-Za-z][A-Za-z0-9_-]*/g)||[]).forEach(function(w){w=w.toLowerCase();if(w.length>=min&&!(STOP.has(w)))arr.push(w);});
+    }
+    if(mode==='cn1'||mode==='cn2'||mode==='all'){
+      var cn=(text.match(/[\u4e00-\u9fff]+/g)||[]).join('');
+      if(mode==='cn1'||mode==='all'){
+        Array.from(cn).forEach(function(ch){if(!STOP.has(ch))arr.push(ch);});
+      }
+      if(mode==='cn2'){
+        for(var i=0;i<cn.length-1;i++){var w=cn.slice(i,i+2);if(!STOP.has(w))arr.push(w);}
+      }
+    }
+    return arr;
+  }
+  function run(){
+    var mode=$('mode').value, min=Math.max(1,Number($('min').value)||1);
+    var tokens=tokenize($('in').value,mode,min);
+    var map={};tokens.forEach(function(t){map[t]=(map[t]||0)+1;});
+    data=Object.keys(map).map(function(k){return [k,map[k]];}).sort(function(a,b){return b[1]-a[1]||a[0].localeCompare(b[0],'zh');}).slice(0,200);
+    var total=tokens.length||1,max=data.length?data[0][1]:1;
+    $('rows').innerHTML=data.map(function(d,i){
+      return '<tr><td class="num">'+(i+1)+'</td><td>'+d[0].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</td><td class="num">'+d[1]+'</td><td class="num">'+(d[1]/total*100).toFixed(2)+'%</td><td><div class="bar" style="width:'+(d[1]/max*100)+'%"></div></td></tr>';
+    }).join('')||'<tr><td colspan="5" class="muted">没有可统计的词条</td></tr>';
+    TB.status('status','总词数 '+tokens.length+' · 不同词条 '+data.length);
+  }
+  $('run').addEventListener('click',run);
+  $('in').addEventListener('input',run);
+  $('mode').addEventListener('change',run);
+  $('min').addEventListener('input',run);
+  $('stop').addEventListener('change',run);
+  $('csv').addEventListener('click',function(){
+    var csv='\uFEFF词条,次数\n'+data.map(function(d){return '"'+d[0].replace(/"/g,'""')+'",'+d[1];}).join('\n');
+    TB.download('word-frequency.csv',new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  });
+  run();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

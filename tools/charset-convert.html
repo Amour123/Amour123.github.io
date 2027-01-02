@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>字符集编码转换</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>.drop{padding:18px;border:1.5px dashed var(--border);border-radius:12px;text-align:center;color:var(--text-sub);cursor:pointer;}.drop:hover{border-color:var(--accent);}</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>字符集编码转换</h1><p>用浏览器原生解码器读取 GBK / GB18030 / Big5 / UTF-16 等文本文件并转存 UTF-8</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;">
+    <label class="muted">源编码
+      <select id="enc" style="margin-left:6px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
+        <option value="utf-8">UTF-8</option><option value="gb18030" selected>GB18030（兼容 GBK）</option><option value="gbk">GBK</option><option value="big5">Big5</option><option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option><option value="windows-1252">Windows-1252</option><option value="iso-8859-1">ISO-8859-1</option>
+      </select>
+    </label>
+    <button class="btn" id="auto" type="button">自动探测编码</button>
+    <label class="btn ghost" style="cursor:pointer;">选择文件<input id="file" type="file" hidden></label>
+  </div>
+  <div class="drop" id="drop">把文本文件拖到此处，或点击上方按钮选择</div>
+  <div class="field" style="margin-top:14px;"><label for="out">解码后的 UTF-8 文本</label><textarea id="out" style="min-height:220px" placeholder="解码结果..."></textarea></div>
+  <div class="row">
+    <button class="btn" id="download" type="button">下载 UTF-8 文件</button>
+    <button class="btn ghost" id="copy" type="button">复制文本</button>
+    <span class="muted" id="status">支持常见中文 legacy 编码，纯浏览器本地处理</span>
+  </div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var buffer=null, name='converted.txt';
+  var CANDIDATES=['utf-8','gb18030','big5','utf-16le','utf-16be','windows-1252'];
+  function decode(buf,enc,fatal){
+    try{return new TextDecoder(enc,{fatal:!!fatal}).decode(buf);}catch(e){return null;}
+  }
+  function load(buf,filename){
+    buffer=buf; name=(filename||'file.txt').replace(/\.[^.]+$/,'')+'.txt';
+    var enc=$('enc').value, text=decode(buf,enc);
+    if(text===null){TB.status('status','当前浏览器不支持编码 '+enc,true);return;}
+    $('out').value=text;
+    var bad=(text.match(/\uFFFD/g)||[]).length;
+    TB.status('status','已按 '+enc+' 解码 · '+buf.byteLength+' 字节 · 替换字符 '+bad+' 个');
+  }
+  function auto(){
+    if(!buffer){TB.status('status','请先选择或拖入文件',true);return;}
+    var best=null;
+    CANDIDATES.forEach(function(enc){
+      var t=decode(buffer,enc);
+      if(t===null)return;
+      var bad=(t.match(/\uFFFD/g)||[]).length;
+      var cjk=(t.match(/[\u4e00-\u9fff]/g)||[]).length;
+      var score=bad*1000 - cjk - (enc==='utf-8'?2:0);
+      if(!best||score<best.score)best={enc:enc,text:t,score:score,bad:bad};
+    });
+    if(best){$('enc').value=best.enc;$('out').value=best.text;TB.status('status','探测结果：'+best.enc+' · 替换字符 '+best.bad+' 个');}
+  }
+  $('auto').addEventListener('click',auto);
+  $('enc').addEventListener('change',function(){if(buffer)load(buffer,name);});
+  $('file').addEventListener('change',function(){var f=this.files[0];if(f)f.arrayBuffer().then(function(b){load(b,f.name);});});
+  var drop=$('drop');
+  drop.addEventListener('click',function(){$('file').click();});
+  drop.addEventListener('dragover',function(e){e.preventDefault();drop.style.borderColor='var(--accent)';});
+  drop.addEventListener('dragleave',function(){drop.style.borderColor='';});
+  drop.addEventListener('drop',function(e){
+    e.preventDefault();drop.style.borderColor='';
+    var f=e.dataTransfer.files[0];if(f)f.arrayBuffer().then(function(b){load(b,f.name);});
+  });
+  $('download').addEventListener('click',function(){TB.download(name,new Blob([$('out').value],{type:'text/plain;charset=utf-8'}));});
+  $('copy').addEventListener('click',function(){TB.copy($('out').value,this);});
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cron 解析</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Cron 解析</h1><p>5/6 段表达式字段解释与未来 5 次执行时间推算</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;">
+    <input id="expr" value="*/5 * * * *" placeholder="分 时 日 月 周（可含秒）" style="flex:1;min-width:200px;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;">
+    <button class="btn" id="run" type="button">解析</button>
+  </div>
+  <div class="row" id="presets"></div>
+  <div class="muted" id="status" style="margin-top:10px;"></div>
+</section>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">字段解释</h2>
+  <div id="explain"></div>
+</section>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">未来 5 次执行时间（本地时区）</h2>
+  <div id="next" style="font-family:ui-monospace,monospace;"></div>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var FIELDS5 = [
+    {name:'分', min:0, max:59}, {name:'时', min:0, max:23},
+    {name:'日', min:1, max:31}, {name:'月', min:1, max:12}, {name:'周', min:0, max:7}
+  ];
+  var PRESETS = [['*/5 * * * *','每 5 分钟'],['0 * * * *','每小时整点'],['0 9 * * 1-5','工作日 9:00'],['30 2 1 * *','每月 1 日 2:30'],['0 0 * * 0','每周日零点']];
+  PRESETS.forEach(function(p){
+    var b = TB.btn(p[1], true); b.style.fontSize='12px'; b.style.padding='4px 9px';
+    b.addEventListener('click', function(){ $('expr').value = p[0]; run(); });
+    $('presets').appendChild(b);
+  });
+
+  function expand(part, min, max){
+    var vals = new Set();
+    part.split(',').forEach(function(seg){
+      if (!seg) throw new Error('空字段');
+      var step = 1, base = seg, sp = seg.split('/');
+      if (sp.length === 2) { base = sp[0]; step = parseInt(sp[1],10); if (!step || step < 1) throw new Error('步长无效：'+seg); }
+      else if (sp.length > 2) throw new Error('字段格式错误：'+seg);
+      var lo, hi;
+      if (base === '*' || base === '?') { lo = min; hi = max; }
+      else if (base.includes('-')) {
+        var r = base.split('-'); if (r.length !== 2) throw new Error('范围无效：'+base);
+        lo = parseInt(r[0],10); hi = parseInt(r[1],10);
+      } else { lo = parseInt(base,10); hi = step > 1 ? max : lo; }
+      if (isNaN(lo) || isNaN(hi) || lo < min || hi > max || lo > hi) throw new Error('数值超出范围：'+seg);
+      for (var v=lo; v<=hi; v+=step) vals.add(v);
+    });
+    return vals;
+  }
+
+  function describe(part, f){
+    if (part === '*') return '每' + f.name;
+    if (part === '?') return '不指定';
+    return f.name + '：' + part;
+  }
+
+  var parsed = null;
+  function run(){
+    var parts = $('expr').value.trim().split(/\s+/);
+    var hasSec = parts.length === 6;
+    if (parts.length !== 5 && !hasSec) { TB.status('status','需要 5 段（分 时 日 月 周）或 6 段（秒 分 时 日 月 周）',true); parsed=null; return; }
+    try {
+      var defs = (hasSec ? [{name:'秒',min:0,max:59}] : []).concat(FIELDS5);
+      var sets = parts.map(function(p, i){ return expand(p, defs[i].min, defs[i].max); });
+      parsed = { defs: defs, sets: sets, parts: parts, hasSec: hasSec };
+      $('explain').innerHTML = '';
+      defs.forEach(function(f, i){
+        var row = TB.el('div','row'); row.style.cssText='padding:6px 0;border-bottom:1px solid var(--border);';
+        row.appendChild(TB.tag(f.name, 'min-width:44px;'));
+        row.appendChild(TB.el('code','',parts[i]));
+        row.appendChild(TB.el('span','muted',describe(parts[i], f) + '（' + Array.from(sets[i]).slice(0,12).join(', ') + (sets[i].size>12?' …':'') + '）'));
+        $('explain').appendChild(row);
+      });
+      TB.status('status', '解析成功 · ' + parts.length + ' 段 · ' + (hasSec ? '含秒' : '标准 5 段'));
+      nextTimes();
+    } catch(e) { TB.status('status','解析失败：'+e.message,true); parsed=null; $('explain').innerHTML=''; $('next').innerHTML=''; }
+  }
+
+  function matches(d){
+    var v = parsed.hasSec
+      ? [d.getSeconds(), d.getMinutes(), d.getHours(), d.getDate(), d.getMonth()+1, d.getDay()]
+      : [0, d.getMinutes(), d.getHours(), d.getDate(), d.getMonth()+1, d.getDay()];
+    var s = parsed.sets;
+    var domRestricted = parsed.parts[parsed.hasSec?3:2] !== '*' && parsed.parts[parsed.hasSec?3:2] !== '?';
+    var dowRestricted = parsed.parts[parsed.hasSec?4:3] !== '*' && parsed.parts[parsed.hasSec?4:3] !== '?';
+    for (var i=0;i<6;i++) if (!s[i].has(v[i])) return false;
+    if (domRestricted && dowRestricted) return s[3].has(v[3]) || s[5].has(v[5]);
+    return true;
+  }
+  function nextTimes(){
+    $('next').innerHTML = '';
+    var d = new Date(); d.setMilliseconds(0); d.setSeconds(0);
+    if (parsed.hasSec) d.setSeconds(0);
+    else d.setMinutes(d.getMinutes()+1);
+    var found = 0, limit = 525600;
+    for (var i=0; i<limit && found<5; i++) {
+      if (matches(d)) {
+        $('next').appendChild(TB.el('div','', (++found) + '. ' + d.toLocaleString('zh-CN') + '  (' + Math.round((d - Date.now())/60000) + ' 分钟后)'));
+      }
+      d.setMinutes(d.getMinutes()+1);
+    }
+    if (!found) $('next').appendChild(TB.el('div','muted','未来一年内未找到匹配时间（检查日/月/周是否冲突）'));
+  }
+  $('run').addEventListener('click', run);
+  $('expr').addEventListener('input', run);
+  run();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

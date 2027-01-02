@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>五子棋</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .board{display:grid;grid-template-columns:repeat(15,28px);gap:1px;background:#c79a63;padding:6px;border-radius:8px;width:max-content;margin:14px auto;box-shadow:0 10px 28px rgba(0,0,0,.14);}
+  .cell{width:28px;height:28px;background:#e3b878;border:none;cursor:pointer;display:grid;place-items:center;padding:0;}
+  .cell::after{content:'';width:21px;height:21px;border-radius:50%;display:block;}
+  .cell.black::after{background:radial-gradient(circle at 35% 30%,#555,#111);box-shadow:0 1px 3px rgba(0,0,0,.4);}
+  .cell.white::after{background:radial-gradient(circle at 35% 30%,#fff,#d9d9d9);box-shadow:0 1px 3px rgba(0,0,0,.3);}
+  .cell.last{outline:2px solid var(--accent);outline-offset:-2px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>五子棋</h1><p>15×15 棋盘，本地双人或人机对战（启发式 AI）、悔棋与胜负检测</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="justify-content:center;">
+    <select id="mode" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="pvp" selected>本地双人</option><option value="ai">人机对战（黑先）</option></select>
+    <button class="btn" id="reset" type="button">重新开局</button>
+    <button class="btn ghost" id="undo" type="button">悔棋</button>
+    <span class="muted" id="status"></span>
+  </div>
+  <div class="board" id="board"></div>
+  <div style="text-align:center;"><strong id="turn" style="font-size:16px;"></strong></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var N=15, g=[], history=[], cur=1, over=false, last=null;
+  var DIRS=[[1,0],[0,1],[1,1],[1,-1]];
+  function init(){g=Array.from({length:N},function(){return Array(N).fill(0);});history=[];cur=1;over=false;last=null;draw();}
+  function inb(x,y){return x>=0&&y>=0&&x<N&&y<N;}
+  function check(x,y,who){
+    return DIRS.some(function(d){
+      var cnt=1;
+      for(var s=-1;s<=1;s+=2){
+        var cx=x+d[0]*s,cy=y+d[1]*s;
+        while(inb(cx,cy)&&g[cy][cx]===who){cnt++;cx+=d[0]*s;cy+=d[1]*s;}
+      }
+      return cnt>=5;
+    });
+  }
+  function draw(){
+    var b=$('board');b.innerHTML='';
+    for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+      var c=document.createElement('button');c.className='cell'+(g[y][x]===1?' black':g[y][x]===2?' white':'')+(last&&last[0]===x&&last[1]===y?' last':'');
+      c.type='button';c.title=x+','+y;
+      (function(px,py){c.addEventListener('click',function(){place(px,py);});})(x,y);
+      b.appendChild(c);
+    }
+    $('turn').textContent=over?'对局结束':(cur===1?'● 黑棋落子':'○ 白棋落子');
+  }
+  function place(x,y,who){
+    if(over||g[y][x])return;
+    who=who||cur;
+    g[y][x]=who;history.push([x,y,who]);last=[x,y];
+    if(check(x,y,who)){over=true;draw();$('turn').textContent=(who===1?'● 黑棋':'○ 白棋')+' 连成五子，获胜！';return;}
+    cur=who===1?2:1;
+    draw();
+    if(!over&&$('mode').value==='ai'&&cur===2){
+      setTimeout(ai,120);
+    }
+  }
+  function scoreAt(x,y,who){
+    if(g[y][x])return 0;
+    var total=0;
+    DIRS.forEach(function(d){
+      var cnt=1,open=0;
+      for(var s=-1;s<=1;s+=2){
+        var cx=x+d[0]*s,cy=y+d[1]*s;
+        while(inb(cx,cy)&&g[cy][cx]===who){cnt++;cx+=d[0]*s;cy+=d[1]*s;}
+        if(inb(cx,cy)&&!g[cy][cx])open++;
+      }
+      total+=(cnt>=4?100000:cnt===3?1200:cnt===2?110:10)*(open+1);
+    });
+    return total;
+  }
+  function ai(){
+    if(over)return;
+    var best=-1,bx=-1,by=-1;
+    for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+      if(g[y][x])continue;
+      var s=scoreAt(x,y,2)*1.05+scoreAt(x,y,1);
+      if(s>best){best=s;bx=x;by=y;}
+    }
+    if(bx>=0)place(bx,by,2);
+  }
+  $('undo').addEventListener('click',function(){
+    var steps=$('mode').value==='ai'?2:1;
+    for(var i=0;i<steps&&history.length;i++){var h=history.pop();g[h[1]][h[0]]=0;}
+    last=history.length?[history[history.length-1][0],history[history.length-1][1]]:null;
+    cur=1;over=false;draw();$('status').textContent='已悔棋';
+  });
+  $('reset').addEventListener('click',function(){init();$('status').textContent='';});
+  $('mode').addEventListener('change',init);
+  init();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luhn 校验与卡号识别</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .res{padding:14px 16px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);margin-top:12px;font-size:13px;line-height:2;}
+  .digits{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Luhn 校验与卡号识别</h1><p>验证银行卡、IMEI 等号码校验位，自动补全校验位并识别发卡组织</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="num">号码（可含空格或连字符）</label><input id="num" class="digits" placeholder="例如 6222021234567890" value="6222021234567890" spellcheck="false"></div>
+  <div class="row"><button class="btn" id="run" type="button">校验</button><button class="btn ghost" id="fix" type="button">补全校验位</button><button class="btn ghost" id="gen" type="button">生成合法测试号</button><button class="btn ghost" id="copy" type="button">复制结果</button></div>
+  <div class="res" id="res"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function clean(s){return s.replace(/[\s-]/g,'');}
+  function sum(s){
+    var total=0, dbl=false;
+    for(var i=s.length-1;i>=0;i--){
+      var n=Number(s[i]);
+      if(dbl){n*=2;if(n>9)n-=9;}
+      total+=n;dbl=!dbl;
+    }
+    return total;
+  }
+  function brand(s){
+    if(/^4/.test(s))return 'Visa';
+    if(/^(5[1-5]|2[2-7])/.test(s))return 'Mastercard';
+    if(/^3[47]/.test(s))return 'American Express';
+    if(/^62/.test(s))return '中国银联 UnionPay';
+    if(/^35/.test(s))return 'JCB';
+    if(/^(6011|65|64[4-9])/.test(s))return 'Discover';
+    return '未知 / 非银行卡';
+  }
+  function checkDigit(prefix){return String((10 - sum(prefix+'0')%10)%10);}
+  function run(){
+    var s=clean($('num').value);
+    if(!/^\d+$/.test(s)||s.length<4){$('res').innerHTML='<span style="color:var(--wip-text)">请输入至少 4 位纯数字</span>';return;}
+    var ok=sum(s)%10===0;
+    $('res').innerHTML='<div>校验结果：<b style="color:'+(ok?'var(--ok-text)':'var(--wip-text)')+'">'+(ok?'✓ 通过':'✕ 不通过')+'</b> &nbsp; 长度 '+s.length+' 位 &nbsp; 卡种：<b>'+brand(s)+'</b></div>'+
+      '<div class="muted">Luhn 和 '+sum(s)+' · 正确校验位应为 <b>'+checkDigit(s.slice(0,-1))+'</b></div>'+
+      '<div class="digits muted">分组显示：'+s.replace(/(.{4})/g,'$1 ').trim()+'</div>';
+  }
+  $('run').addEventListener('click',run);
+  $('num').addEventListener('input',run);
+  $('fix').addEventListener('click',function(){
+    var s=clean($('num').value);
+    if(!/^\d+$/.test(s)){return;}
+    $('num').value=s.slice(0,-1)+checkDigit(s.slice(0,-1));run();
+  });
+  $('gen').addEventListener('click',function(){
+    var prefix=Math.random()<.5?'622202':'411111', body=prefix;
+    while(body.length<15)body+=Math.floor(Math.random()*10);
+    $('num').value=body+checkDigit(body);run();
+  });
+  $('copy').addEventListener('click',function(){TB.copy(clean($('num').value),this);});
+  run();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

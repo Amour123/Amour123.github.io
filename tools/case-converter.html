@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>命名转换与统计</title>
+  <link rel="stylesheet" href="../assets/shell.css?v=7">
+  <script>(function(){var t=localStorage.getItem('site-theme');if(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <main class="tool-shell">
+    <header class="tool-header">
+      <div><h1>命名转换与统计</h1><p>驼峰、下划线、短横线互转，字符/词/行数/字节统计</p></div>
+      <a class="back-link" href="../index.html">← 返回目录</a>
+    </header>
+
+    <section class="panel">
+      <div class="field">
+        <label for="input">输入</label>
+        <textarea id="input" placeholder="例如：user_profile_id 或 getUserProfileId" spellcheck="false"></textarea>
+      </div>
+      <div class="row" id="stats"></div>
+    </section>
+
+    <div class="grid-2" id="results"></div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var input = document.getElementById('input');
+      var stats = document.getElementById('stats');
+      var results = document.getElementById('results');
+
+      function words(s) {
+        return s.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+|[\u3400-\u9fff]/g) || [];
+      }
+      function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }
+
+      var ops = [
+        { label: 'camelCase', fn: function (w) { return w.map(function (x, i) { return i === 0 ? x.toLowerCase() : cap(x); }).join(''); } },
+        { label: 'PascalCase', fn: function (w) { return w.map(cap).join(''); } },
+        { label: 'snake_case', fn: function (w) { return w.map(function (x) { return x.toLowerCase(); }).join('_'); } },
+        { label: 'kebab-case', fn: function (w) { return w.map(function (x) { return x.toLowerCase(); }).join('-'); } },
+        { label: 'UPPER_SNAKE', fn: function (w) { return w.map(function (x) { return x.toUpperCase(); }).join('_'); } },
+        { label: '全大写', fn: function (w, s) { return s.toUpperCase(); } },
+        { label: '全小写', fn: function (w, s) { return s.toLowerCase(); } },
+        { label: '首字母大写', fn: function (w, s) { return s.replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }); } }
+      ];
+
+      var boxes = [];
+      ops.forEach(function (op) {
+        var panel = document.createElement('section');
+        panel.className = 'panel';
+        panel.style.marginBottom = '0';
+        var head = document.createElement('div');
+        head.className = 'row';
+        head.style.marginBottom = '8px';
+        head.style.justifyContent = 'space-between';
+        var title = document.createElement('strong');
+        title.textContent = op.label;
+        var btn = document.createElement('button');
+        btn.className = 'btn ghost';
+        btn.type = 'button';
+        btn.textContent = '复制';
+        btn.style.padding = '3px 9px';
+        btn.style.fontSize = '12px';
+        var box = document.createElement('textarea');
+        box.readOnly = true;
+        box.spellcheck = false;
+        box.style.cssText = 'min-height:72px;width:100%;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;';
+        btn.addEventListener('click', function () {
+          if (!box.value) return;
+          navigator.clipboard.writeText(box.value).catch(function () { box.select(); document.execCommand('copy'); });
+          btn.textContent = '已复制';
+          setTimeout(function () { btn.textContent = '复制'; }, 1200);
+        });
+        head.appendChild(title);
+        head.appendChild(btn);
+        panel.appendChild(head);
+        panel.appendChild(box);
+        results.appendChild(panel);
+        boxes.push(box);
+      });
+
+      function tag(text) {
+        var s = document.createElement('span');
+        s.className = 'tag';
+        s.textContent = text;
+        return s;
+      }
+
+      function update() {
+        var s = input.value;
+        var w = words(s);
+        ops.forEach(function (op, i) { boxes[i].value = s ? op.fn(w, s) : ''; });
+        stats.innerHTML = '';
+        [
+          '字符 ' + s.length,
+          '非空白 ' + s.replace(/\s/g, '').length,
+          '中文 ' + (s.match(/[\u3400-\u9fff]/g) || []).length,
+          '词 ' + w.length,
+          '行 ' + (s ? s.split('\n').length : 0),
+          'UTF-8 ' + new Blob([s]).size + ' 字节'
+        ].forEach(function (t) { stats.appendChild(tag(t)); });
+      }
+
+      input.addEventListener('input', update);
+      update();
+    })();
+  </script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

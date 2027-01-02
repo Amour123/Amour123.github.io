@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mermaid 图表渲染</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#stage{min-height:340px;display:grid;place-items:center;overflow:auto;padding:20px;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;}
+#stage svg{max-width:100%;height:auto;}
+#err{color:var(--wip-text);font-size:12px;white-space:pre-wrap;margin-top:8px;}
+.examples{display:flex;gap:6px;flex-wrap:wrap;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Mermaid 图表渲染</h1><p>流程图、时序图、甘特图、类图、状态图与 ER 图，导出 SVG / PNG</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <span class="muted">示例：</span>
+    <div class="examples" id="examples"></div>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="src">Mermaid 源码</label><textarea id="src" spellcheck="false" style="min-height:320px;font-size:12px;"></textarea></div>
+    <div class="field"><label>渲染结果</label><div id="stage"></div><div id="err"></div></div>
+  </div>
+  <div class="row" style="margin-top:12px;flex-wrap:wrap;">
+    <button class="btn" id="render" type="button">渲染</button>
+    <button class="btn ghost" id="svg" type="button">导出 SVG</button>
+    <button class="btn ghost" id="png" type="button">导出 PNG</button>
+    <button class="btn ghost" id="copy" type="button">复制源码</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var EXAMPLES = {
+  '流程图': 'flowchart TD\n  A[用户提问] --> B{RAG 检索}\n  B -->|命中| C[重排与截断]\n  B -->|未命中| D[兜底回复]\n  C --> E[大模型生成]\n  E --> F[答案 + 引用]',
+  '时序图': 'sequenceDiagram\n  participant U as 用户\n  participant G as 网关\n  participant R as RAG 服务\n  participant L as LLM\n  U->>G: 提问\n  G->>R: 检索上下文\n  R-->>G: Top-K 文档\n  G->>L: Prompt + 上下文\n  L-->>U: 流式回答',
+  '甘特图': 'gantt\n  title 项目排期\n  dateFormat YYYY-MM-DD\n  section 后端\n  数据清洗 :a1, 2027-01-05, 7d\n  索引构建 :a2, after a1, 5d\n  section 前端\n  目录页 :b1, 2027-01-06, 4d\n  联调 :b2, after a2, 3d',
+  '类图': 'classDiagram\n  class Document {\n    +String id\n    +String content\n    +float[] vector\n  }\n  class Retriever {\n    +search(query, k) Document[]\n  }\n  Retriever ..> Document : 返回',
+  '状态图': 'stateDiagram-v2\n  [*] --> 待检索\n  待检索 --> 已检索: 向量命中\n  已检索 --> 生成中: 组装 Prompt\n  生成中 --> 完成: 输出结束\n  已检索 --> 兜底: 无结果\n  完成 --> [*]\n  兜底 --> [*]',
+  'ER 图': 'erDiagram\n  USER ||--o{ ORDER : places\n  ORDER ||--|{ ORDER_ITEM : contains\n  PRODUCT ||--o{ ORDER_ITEM : "in"'
+};
+TB.require([
+  { name:'Mermaid', js:[
+    'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js'
+  ], check:function(){ return !!window.mermaid; } }
+]).then(function(ok){
+  if(!ok) return;
+  var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  window.mermaid.initialize({ startOnLoad:false, securityLevel:'strict', theme: dark ? 'dark' : 'default', fontFamily:'inherit' });
+  var seq = 0, lastSvg = '';
+
+  function draw(){
+    var code = $('src').value.trim();
+    if(!code){ $('stage').innerHTML = '<span class="muted">输入 Mermaid 源码</span>'; $('err').textContent=''; return; }
+    var id = 'mmd-' + (++seq);
+    window.mermaid.render(id, code).then(function(res){
+      lastSvg = res.svg;
+      $('stage').innerHTML = res.svg;
+      if(res.bindFunctions) res.bindFunctions($('stage'));
+      $('err').textContent = '';
+      TB.status('status', '渲染完成');
+    }).catch(function(e){
+      $('err').textContent = (e && e.message ? e.message : String(e));
+      TB.status('status', '语法错误', true);
+    });
+  }
+
+  Object.keys(EXAMPLES).forEach(function(k){
+    var b = TB.btn(k, true);
+    b.onclick = function(){ $('src').value = EXAMPLES[k]; draw(); };
+    $('examples').appendChild(b);
+  });
+  $('render').onclick = draw;
+  $('copy').onclick = function(){ TB.copy($('src').value, $('copy')); };
+  $('svg').onclick = function(){
+    if(!lastSvg) return;
+    TB.download('diagram.svg', new Blob([lastSvg], {type:'image/svg+xml'}));
+  };
+  $('png').onclick = function(){
+    if(!lastSvg) return;
+    var svg = $('stage').querySelector('svg');
+    if(!svg) return;
+    var box = svg.viewBox && svg.viewBox.baseVal;
+    var w = (box && box.width) || svg.clientWidth || 800;
+    var h = (box && box.height) || svg.clientHeight || 500;
+    var data = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(lastSvg);
+    var img = new Image();
+    img.onload = function(){
+      var cv = document.createElement('canvas');
+      cv.width = w * 2; cv.height = h * 2;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = dark ? '#151a23' : '#ffffff';
+      ctx.fillRect(0,0,cv.width,cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      cv.toBlob(function(b){ if(b) TB.download('diagram.png', b); });
+    };
+    img.src = data;
+  };
+  var t = null;
+  $('src').addEventListener('input', function(){ clearTimeout(t); t = setTimeout(draw, 350); });
+  $('src').value = EXAMPLES['流程图'];
+  draw();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

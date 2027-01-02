@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Favicon 生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .prev{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;padding:18px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);}
+  .prev canvas{border-radius:12%;box-shadow:0 4px 14px rgba(0,0,0,.12);}
+  .grid-2{grid-template-columns:1fr 1fr;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>Favicon 生成器</h1><p>文字 / 字母徽标一键生成多尺寸 PNG，附带 HTML 引用代码，纯 Canvas 本地绘制</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="grid-2">
+    <div class="field"><label>文字（1–3 个字符效果最佳）</label><input id="text" value="AHX" maxlength="6"></div>
+    <div class="field"><label>圆角比例 <span id="rv" class="muted">22%</span></label><input id="radius" type="range" min="0" max="50" value="22"></div>
+  </div>
+  <div class="row" style="margin-bottom:12px;">
+    <label>起始色 <input id="c1" type="color" value="#5b9bff" style="width:52px;height:36px;padding:2px;"></label>
+    <label>结束色 <input id="c2" type="color" value="#6f5cf6" style="width:52px;height:36px;padding:2px;"></label>
+    <label class="muted">文字色 <input id="fg" type="color" value="#ffffff" style="width:52px;height:36px;padding:2px;"></label>
+    <label class="muted">字重 <select id="weight" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="700">粗体</option><option value="800">特粗</option><option value="500">中等</option></select></label>
+    <button class="btn" id="dl32" type="button">下载 32×32</button>
+    <button class="btn ghost" id="dl180" type="button">下载 180×180 (Apple)</button>
+    <button class="btn ghost" id="dl512" type="button">下载 512×512 (PWA)</button>
+    <button class="btn ghost" id="copy" type="button">复制 HTML</button>
+  </div>
+  <div class="prev" id="prev"></div>
+  <div class="field" style="margin-top:12px;"><label>嵌入页面的 HTML 代码</label><textarea id="snippet" readonly style="min-height:62px"></textarea></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  function draw(size){
+    var c=document.createElement('canvas');c.width=c.height=size;
+    var g=c.getContext('2d');
+    var grad=g.createLinearGradient(0,0,size,size);
+    grad.addColorStop(0,$('c1').value);grad.addColorStop(1,$('c2').value);
+    var r=size*Number($('radius').value)/100;
+    g.beginPath();g.roundRect(0,0,size,size,r);g.fillStyle=grad;g.fill();
+    g.fillStyle='rgba(255,255,255,.14)';g.fillRect(0,0,size,size*.42);
+    var txt=($('text').value||'A').trim().slice(0,6);
+    var fs=size*(txt.length>3?.34:txt.length>1?.44:.56);
+    g.fillStyle=$('fg').value;
+    g.font=$('weight').value+' '+fs+'px -apple-system,Segoe UI,PingFang SC,sans-serif';
+    g.textAlign='center';g.textBaseline='middle';
+    g.fillText(txt,size/2,size/2+size*.03);
+    return c;
+  }
+  function render(){
+    $('rv').textContent=$('radius').value+'%';
+    var prev=$('prev');prev.innerHTML='';
+    [16,32,64,180].forEach(function(s){var c=draw(s);c.style.width=s+'px';c.style.height=s+'px';prev.appendChild(c);});
+    $('snippet').value='<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">\n<link rel="apple-touch-icon" href="favicon-180.png">';
+  }
+  function dl(size,name){
+    draw(size).toBlob(function(b){if(b)TB.download(name,b);},'image/png');
+  }
+  ['text','c1','c2','fg','radius','weight'].forEach(function(k){$(k).addEventListener('input',render);});
+  $('dl32').addEventListener('click',function(){dl(32,'favicon-32.png');});
+  $('dl180').addEventListener('click',function(){dl(180,'favicon-180.png');});
+  $('dl512').addEventListener('click',function(){dl(512,'favicon-512.png');});
+  $('copy').addEventListener('click',function(){TB.copy($('snippet').value,this);});
+  render();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

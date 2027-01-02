@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标签页与折叠面板</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>标签页与折叠面板</h1><p>零依赖交互组件示例与可复制代码</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">标签页</h2>
+  <div class="row" style="border-bottom:1px solid var(--border);margin-bottom:12px;" id="tabs">
+    <button class="btn ghost tab on" data-t="1" type="button">概览</button>
+    <button class="btn ghost tab" data-t="2" type="button">用法</button>
+    <button class="btn ghost tab" data-t="3" type="button">注意</button>
+  </div>
+  <div class="tab-pane" data-p="1">标签页通过切换 <code>hidden</code> 属性控制显示，无需框架。</div>
+  <div class="tab-pane" data-p="2" hidden>点击按钮切换 <code>classList</code> 与 <code>hidden</code>，键盘方向键也可支持。</div>
+  <div class="tab-pane" data-p="3" hidden>为每个按钮加 <code>role="tab"</code> 与 <code>aria-selected</code> 可提升无障碍体验。</div>
+</section>
+
+<section class="panel">
+  <h2 style="font-size:14px;margin:0 0 10px;font-weight:600;">手风琴</h2>
+  <div id="acc"></div>
+</section>
+
+<section class="panel">
+  <div class="row" style="margin-bottom:8px;"><strong style="font-size:14px;">核心代码</strong><button class="btn ghost" id="copy" type="button">复制</button></div>
+  <textarea id="code" readonly style="width:100%;min-height:180px;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:12px;"></textarea>
+</section>
+</main>
+<script>
+(function(){
+  'use strict';
+  document.querySelectorAll('.tab').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('ghost', x!==b); });
+      document.querySelectorAll('.tab-pane').forEach(function(p){ p.hidden = p.getAttribute('data-p') !== b.getAttribute('data-t'); });
+    });
+  });
+  var items = [
+    ['手风琴怎么做？', '用 <button> 控制相邻内容区的 hidden 属性，配合 CSS 边框即可。'],
+    ['可以有多项同时展开吗？', '本示例为互斥模式：展开一项时先收起其余项。去掉那一行即变为独立模式。'],
+    ['如何加动画？', '用 CSS grid-template-rows: 0fr → 1fr 过渡，避免直接动画 height。']
+  ];
+  var acc = document.getElementById('acc');
+  items.forEach(function(it, i){
+    var box = TB.el('div'); box.style.cssText='border-bottom:1px solid var(--border);';
+    var b = TB.btn(it[0] + '  ▾', true);
+    b.style.cssText='width:100%;text-align:left;border:none;border-radius:0;background:transparent;padding:10px 2px;font-weight:500;';
+    var body = TB.el('div','muted',it[1]); body.style.cssText='padding:0 2px 12px;'; body.hidden = i !== 0;
+    b.addEventListener('click', function(){
+      var willOpen = body.hidden;
+      acc.querySelectorAll('.acc-body').forEach(function(x){ x.hidden=true; });
+      acc.querySelectorAll('.acc-btn').forEach(function(x){ x.textContent=x.getAttribute('data-label')+'  ▾'; });
+      body.hidden = !willOpen;
+      if (willOpen) b.textContent = it[0] + '  ▴';
+    });
+    b.className += ' acc-btn'; b.setAttribute('data-label', it[0]);
+    body.className += ' acc-body';
+    if (i===0) b.textContent = it[0] + '  ▴';
+    box.appendChild(b); box.appendChild(body); acc.appendChild(box);
+  });
+  document.getElementById('code').value = [
+    '<div class="tabs">',
+    '  <button class="on" data-t="a">A</button><button data-t="b">B</button>',
+    '</div><section data-p="a">内容 A</section><section data-p="b" hidden>内容 B</section>',
+    '',
+    '<script>',
+    "document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {",
+    "  document.querySelectorAll('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.t);",
+    '});',
+    '<\/script>'
+  ].join('\n');
+  document.getElementById('copy').addEventListener('click', function(){ TB.copy(document.getElementById('code').value, this); });
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

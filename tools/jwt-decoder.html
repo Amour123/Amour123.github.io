@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JWT 解码器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  pre{margin:0;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-all;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>JWT 解码器</h1><p>本地 Base64URL 解码 Header 与 Payload，不验证签名</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="field"><label for="token">Token</label><textarea id="token" spellcheck="false" style="min-height:100px;" placeholder="粘贴 eyJhbGciOi... 三段式 JWT"></textarea></div>
+  <div class="row" style="margin-top:10px;"><button class="btn" id="decode" type="button">解码</button><button class="btn ghost" id="copy" type="button">复制 Payload</button><span class="muted" id="status">仅解码，不校验签名，请勿粘贴真实生产凭据</span></div>
+</section>
+<section class="panel">
+  <div class="grid-2">
+    <div class="field"><label>Header</label><pre id="header">—</pre></div>
+    <div class="field"><label>Payload</label><pre id="payload">—</pre></div>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">时间字段与签名</strong></div>
+  <div id="claims" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+function b64url(s){
+  var x=s.replace(/-/g,'+').replace(/_/g,'/');
+  while(x.length%4)x+='=';
+  return atob(x);
+}
+function utf8(b64){
+  var bin=b64url(b64), bytes=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+function fmtDate(sec){
+  var d=new Date(sec*1000);
+  return d.toLocaleString('zh-CN')+' ('+Math.round((sec-Date.now()/1000)/3600)+'h)';
+}
+function decode(){
+  var raw=$('token').value.trim();
+  var parts=raw.split('.');
+  if(parts.length!==3){ TB.status('status','需要三段式 JWT（header.payload.signature）',true); return; }
+  try{
+    var h=JSON.parse(utf8(parts[0])), p=JSON.parse(utf8(parts[1]));
+    $('header').textContent=JSON.stringify(h,null,2);
+    $('payload').textContent=JSON.stringify(p,null,2);
+    var tags=[];
+    if(p.exp)tags.push((Date.now()/1000>p.exp?'已过期 exp ':'有效 exp ')+fmtDate(p.exp));
+    if(p.iat)tags.push('签发 iat '+fmtDate(p.iat));
+    if(p.nbf)tags.push('生效 nbf '+fmtDate(p.nbf));
+    if(p.iss)tags.push('iss '+p.iss);
+    if(p.sub)tags.push('sub '+p.sub);
+    tags.push('alg '+(h.alg||'未知'));
+    tags.push('签名长度 '+parts[2].length+' 字符');
+    TB.stats($('claims'),tags);
+    TB.status('status','解码成功（未验证签名）');
+  }catch(e){ TB.status('status','解码失败：'+e.message,true); }
+}
+$('decode').onclick=decode;
+$('copy').onclick=function(){ TB.copy($('payload').textContent,this); };
+$('token').addEventListener('input',decode);
+// 示例 token（仅演示结构，无真实签名）
+(function(){
+  function enc(o){
+    var bin='';
+    new TextEncoder().encode(JSON.stringify(o)).forEach(function(b){bin+=String.fromCharCode(b);});
+    return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  var h=enc({alg:'HS256',typ:'JWT'});
+  var p=enc({sub:'ahx-user',name:'AHX',role:'admin',iat:1767300000,exp:1893456000});
+  $('token').value=h+'.'+p+'.demoSignatureNotVerified';
+  decode();
+})();
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

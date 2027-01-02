@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日期选择器组件</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+.flatpickr-calendar{font-family:inherit;}
+:root[data-theme="dark"] .flatpickr-calendar{background:#1d2533;border-color:#334155;box-shadow:0 12px 32px rgba(0,0,0,.4);}
+:root[data-theme="dark"] .flatpickr-months,.flatpickr-weekdays{background:#1d2533;}
+:root[data-theme="dark"] .flatpickr-day{color:#cbd5e1;}
+:root[data-theme="dark"] .flatpickr-day:hover{background:#2b3648;}
+:root[data-theme="dark"] .flatpickr-day.selected,:root[data-theme="dark"] .flatpickr-day.startRange,:root[data-theme="dark"] .flatpickr-day.endRange{background:#2f6feb;border-color:#2f6feb;}
+#code{min-height:190px;font-size:12px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>日期选择器组件</h1><p>flatpickr 中文日期 / 范围 / 时间选择，附可直接复制的核心代码</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <select id="preset" style="width:auto;">
+      <option value="single">单日期</option>
+      <option value="range">日期范围</option>
+      <option value="datetime">日期 + 时间</option>
+      <option value="noweekend">禁用周末</option>
+      <option value="limit">限制可选区间</option>
+    </select>
+    <button class="btn ghost" id="clear" type="button">清空</button>
+    <span class="muted" id="status">选择后显示结果</span>
+  </div>
+  <div class="grid-2">
+    <div>
+      <div class="field"><label for="picker">选择日期</label><input id="picker" placeholder="点击选择…" style="width:100%;"></div>
+      <div class="field" style="margin-top:12px;"><label>选择结果</label><div id="out" style="min-height:80px;padding:12px;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;font-size:13px;line-height:1.8;">尚未选择</div></div>
+    </div>
+    <div class="field"><label for="code">核心代码（可直接复制使用）</label><textarea id="code" readonly spellcheck="false"></textarea></div>
+  </div>
+  <div class="row" style="margin-top:12px;"><button class="btn" id="copy" type="button">复制代码</button></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var ZH = {
+  firstDayOfWeek:1,
+  weekdays:{ shorthand:['日','一','二','三','四','五','六'], longhand:['星期日','星期一','星期二','星期三','星期四','星期五','星期六'] },
+  months:{ shorthand:['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'],
+           longhand:['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'] },
+  rangeSeparator:' 至 ', time_24hr:true
+};
+var SNIPPET = '<!-- 引入固定版本的 flatpickr（jsDelivr，附 cdnjs 备用） -->\n' +
+'<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">\n' +
+'<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"><\/script>\n' +
+'<input id="date" placeholder="选择日期">\n' +
+'<script>\n' +
+'  flatpickr("#date", {\n' +
+'    locale: { firstDayOfWeek: 1, rangeSeparator: " 至 " },\n' +
+'    dateFormat: "Y-m-d",\n' +
+'    onChange: function (selected) { console.log(selected); }\n' +
+'  });\n' +
+'<\/script>';
+TB.require([
+  { name:'flatpickr', css:[
+    'https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css',
+    'https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css'
+  ] },
+  { name:'flatpickr', js:[
+    'https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js'
+  ], check:function(){ return !!window.flatpickr; } }
+]).then(function(ok){
+  if(!ok) return;
+  var fp = null;
+  $('code').value = SNIPPET;
+  function build(){
+    if(fp) fp.destroy();
+    var p = $('preset').value;
+    var cfg = { locale: ZH, dateFormat:'Y-m-d', allowInput:true,
+      onChange: function(sel){
+        if(!sel.length){ $('out').textContent='尚未选择'; return; }
+        $('out').innerHTML = '<strong>' + sel.map(function(d){ return fp.formatDate(d, 'Y-m-d H:i'); }).join(' 至 ') + '</strong>' +
+          '<div class="muted" style="margin-top:4px;">已选 ' + sel.length + ' 个日期</div>';
+        TB.status('status','已更新选择');
+      }
+    };
+    if(p === 'range') cfg.mode = 'range';
+    else if(p === 'datetime') { cfg.enableTime = true; cfg.dateFormat = 'Y-m-d H:i'; }
+    else if(p === 'noweekend') cfg.disable = [function(d){ return d.getDay() === 0 || d.getDay() === 6; }];
+    else if(p === 'limit') { cfg.minDate = '2027-01-01'; cfg.maxDate = '2027-12-31'; }
+    fp = window.flatpickr($('picker'), cfg);
+    $('out').textContent = '尚未选择';
+    TB.status('status', '模式：' + $('preset').selectedOptions[0].textContent);
+  }
+  $('preset').addEventListener('change', build);
+  $('clear').onclick = function(){ if(fp) fp.clear(); };
+  $('copy').onclick = function(){ TB.copy($('code').value, $('copy')); };
+  build();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

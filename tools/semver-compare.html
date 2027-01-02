@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>版本号排序与比较</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .ver-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;}
+  .ver-row.top{background:var(--accent-soft);font-weight:700;}
+  .ver-rank{width:32px;color:var(--text-sub);flex:none;}
+  .ver-val{flex:1;word-break:break-all;}
+  .tag-mini{font-size:10px;padding:2px 7px;border-radius:5px;background:var(--ok-bg);color:var(--ok-text);}
+  .tag-err{background:var(--wip-bg);color:var(--wip-text);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>版本号排序与比较</h1><p>语义化版本比较：预发布优先规则、忽略 build 元数据</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+    <button class="btn" id="sort" type="button">升序排序</button>
+    <button class="btn ghost" id="desc" type="button">降序排序</button>
+    <button class="btn ghost" id="clear" type="button">清空</button>
+    <span class="muted" id="status">每行一个版本号</span>
+  </div>
+  <div class="grid-2">
+    <div class="field"><label for="input">版本列表</label><textarea id="input" spellcheck="false" style="min-height:220px;"></textarea></div>
+    <div class="field"><label for="pair">两两比较（用 vs 分隔）</label><textarea id="pair" spellcheck="false" style="min-height:220px;" placeholder="1.2.0-beta.2 vs 1.2.0-beta.10"></textarea></div>
+  </div>
+</section>
+<section class="panel">
+  <div class="row" style="margin-bottom:10px;"><strong style="font-size:14px;">排序结果</strong></div>
+  <div id="list" style="border:1px solid var(--border);border-radius:8px;overflow:hidden;"></div>
+  <div id="cmp" class="muted" style="margin-top:12px;"></div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var RE=/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/;
+function parse(s){
+  var m=RE.exec(s.trim());
+  if(!m)return null;
+  return {raw:s.trim(),major:+m[1],minor:+m[2],patch:+m[3],pre:m[4]||'',build:m[5]||''};
+}
+function cmpPre(a,b){
+  if(!a&&!b)return 0;
+  if(!a)return 1;   // 正式版 > 预发布
+  if(!b)return -1;
+  var x=a.split('.'), y=b.split('.'), n=Math.max(x.length,y.length);
+  for(var i=0;i<n;i++){
+    var xs=x[i]||'', ys=y[i]||'';
+    if(xs===ys)continue;
+    var xd=/^\d+$/.test(xs), yd=/^\d+$/.test(ys);
+    if(xd&&yd)return Number(xs)-Number(ys);
+    if(xd)return -1; // 数字段 < 非数字段
+    if(yd)return 1;
+    return xs<ys?-1:1;
+  }
+  return 0;
+}
+function cmp(a,b){
+  if(a.major!==b.major)return a.major-b.major;
+  if(a.minor!==b.minor)return a.minor-b.minor;
+  if(a.patch!==b.patch)return a.patch-b.patch;
+  return cmpPre(a.pre,b.pre);
+}
+function render(order){
+  var lines=$('input').value.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+  var ok=[], bad=[];
+  lines.forEach(function(s){ var v=parse(s); if(v)ok.push(v); else bad.push(s); });
+  ok.sort(cmp);
+  if(order==='desc')ok.reverse();
+  var box=$('list'); box.innerHTML='';
+  ok.forEach(function(v,i){
+    var d=TB.el('div','ver-row'+(i===ok.length-1&&order==='asc'||i===0&&order==='desc'?' top':''));
+    d.appendChild(TB.el('span','ver-rank','#'+(i+1)));
+    d.appendChild(TB.el('span','ver-val',v.raw));
+    if((i===ok.length-1&&order==='asc')||(i===0&&order==='desc'))d.appendChild(TB.el('span','tag-mini','最高'));
+    box.appendChild(d);
+  });
+  bad.forEach(function(s){
+    var d=TB.el('div','ver-row');
+    d.appendChild(TB.el('span','ver-rank','!'));
+    d.appendChild(TB.el('span','ver-val',s));
+    d.appendChild(TB.el('span','tag-mini tag-err','格式无效'));
+    box.appendChild(d);
+  });
+  if(!lines.length)box.appendChild(TB.el('div','ver-row','请输入版本号'));
+  TB.status('status','有效 '+ok.length+' 项'+(bad.length?'，无效 '+bad.length+' 项':''));
+  var pair=$('pair').value.trim();
+  if(pair){
+    var m=/^(.+?)\s+vs\s+(.+)$/i.exec(pair);
+    if(m){
+      var l=parse(m[1]), r=parse(m[2]);
+      if(l&&r){
+        var c=cmp(l,r);
+        $('cmp').textContent=l.raw+' '+(c>0?'>':c<0?'<':'=')+' '+r.raw+'（build 元数据不参与比较）';
+      } else $('cmp').textContent='比较输入格式无效';
+    } else $('cmp').textContent='比较格式：A vs B';
+  } else $('cmp').textContent='';
+}
+$('sort').onclick=function(){render('asc');};
+$('desc').onclick=function(){render('desc');};
+$('clear').onclick=function(){ $('input').value=''; $('pair').value=''; render('asc'); };
+$('input').addEventListener('input',function(){render('asc');});
+$('pair').addEventListener('input',function(){render('asc');});
+$('input').value='v1.0.0\n1.2.0-alpha.1\n1.2.0-alpha.2\n1.2.0-beta.10\n1.2.0-beta.2\n1.2.0\n1.2.0+build.99\n2.0.0-rc.1\n2.0.0';
+$('pair').value='1.2.0-beta.2 vs 1.2.0-beta.10';
+render('asc');
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

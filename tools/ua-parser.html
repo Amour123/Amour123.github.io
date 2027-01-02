@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User-Agent 解析器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;}
+  .kv div{padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);}
+  .kv label{display:block;font-size:11px;color:var(--text-sub);}
+  .kv strong{display:block;font-size:14px;margin-top:4px;word-break:break-word;}
+  .samples{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>User-Agent 解析器</h1><p>从 UA 字符串识别浏览器、引擎、操作系统与设备类型，纯正则本地解析</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="samples" id="samples"></div>
+  <div class="field"><label for="ua">User-Agent 字符串</label><textarea id="ua" style="min-height:86px" spellcheck="false"></textarea></div>
+  <div class="kv" id="kv"></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var SAMPLES=[
+    ['Chrome / Windows','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'],
+    ['Safari / macOS','Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'],
+    ['Firefox / Linux','Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0'],
+    ['iPhone / Safari','Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'],
+    ['Android / Chrome','Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'],
+    ['微信内置','Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322a) NetType/WIFI Language/zh_CN']
+  ];
+  SAMPLES.forEach(function(s){var b=TB.btn(s[0],true);b.className='chip';b.style.cssText='padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;font-size:11px;';b.addEventListener('click',function(){$('ua').value=s[1];run();});$('samples').appendChild(b);});
+  function first(ua,list){for(var i=0;i<list.length;i++){var m=list[i][0].exec(ua);if(m)return list[i][1](m);}return '未知';}
+  function parse(ua){
+    var browser=first(ua,[
+      [/MicroMessenger\/([\d.]+)/,function(m){return '微信内置浏览器 '+m[1];}],
+      [/Edg\/([\d.]+)/,function(m){return 'Microsoft Edge '+m[1];}],
+      [/OPR\/([\d.]+)/,function(m){return 'Opera '+m[1];}],
+      [/Firefox\/([\d.]+)/,function(m){return 'Firefox '+m[1];}],
+      [/Chrome\/([\d.]+)/,function(m){return 'Chrome '+m[1];}],
+      [/Version\/([\d.]+).*Safari/,function(m){return 'Safari '+m[1];}],
+      [/MSIE ([\d.]+)|Trident\/.*rv:([\d.]+)/,function(m){return 'Internet Explorer '+(m[1]||m[2]);}],
+      [/curl\/([\d.]+)/,function(m){return 'curl '+m[1];}],
+      [/PostmanRuntime\/([\d.]+)/,function(m){return 'Postman '+m[1];}]
+    ]);
+    var engine=first(ua,[
+      [/Gecko\/[\d.]+|Firefox\//,function(){return 'Gecko';}],
+      [/AppleWebKit\/([\d.]+)/,function(m){return 'WebKit '+(/Chrome\//.test(ua)?'Blink':'')+' ('+m[1]+')';}],
+      [/Trident/,function(){return 'Trident';}]
+    ]);
+    var os=first(ua,[
+      [/Windows NT 10\.0/,function(){return 'Windows 10 / 11';}],
+      [/Windows NT 6\.3/,function(){return 'Windows 8.1';}],
+      [/Windows NT 6\.1/,function(){return 'Windows 7';}],
+      [/Windows/,function(){return 'Windows';}],
+      [/iPhone OS ([\d_]+)/,function(m){return 'iOS '+m[1].replace(/_/g,'.');}],
+      [/iPad.*OS ([\d_]+)/,function(m){return 'iPadOS '+m[1].replace(/_/g,'.');}],
+      [/Android ([\d.]+)/,function(m){return 'Android '+m[1];}],
+      [/Mac OS X ([\d_.]+)/,function(m){return 'macOS '+m[1].replace(/_/g,'.');}],
+      [/Linux/,function(){return 'Linux';}]
+    ]);
+    var device=/Mobile|iPhone|Android.*Mobile/.test(ua)?'手机':/iPad|Tablet/.test(ua)?'平板':/Windows|Macintosh|Linux x86/.test(ua)?'桌面':'其他 / 爬虫';
+    var arch=first(ua,[
+      [/Win64|x86_64|x64|amd64/i,function(){return '64 位';}],
+      [/i386|i686|x86/i,function(){return '32 位';}],
+      [/arm64|aarch64/i,function(){return 'ARM64';}]
+    ]);
+    var bot=/bot|spider|crawler|Googlebot|Bingbot/i.test(ua);
+    return [['浏览器',browser],['渲染引擎',engine],['操作系统',os],['设备类型',device+(bot?' · 爬虫':''),],['架构',arch]];
+  }
+  function run(){
+    var ua=$('ua').value.trim();
+    $('kv').innerHTML=parse(ua).map(function(p){return '<div><label>'+p[0]+'</label><strong>'+p[1]+'</strong></div>';}).join('');
+  }
+  $('ua').addEventListener('input',run);
+  $('ua').value=SAMPLES[0][1];run();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

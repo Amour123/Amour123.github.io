@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>条形码生成器</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+#barbox{min-height:220px;display:grid;place-items:center;overflow:auto;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:20px;}
+#barbox svg{max-width:100%;height:auto;}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>条形码生成器</h1><p>JsBarcode 支持 CODE128、EAN、UPC、CODE39、ITF 等格式，导出 SVG / PNG</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="grid-2">
+    <div>
+      <div class="field"><label for="text">编码内容</label><input id="text" value="AHX20270102"></div>
+      <div class="row" style="flex-wrap:wrap;margin-top:10px;">
+        <div class="field" style="flex:1 1 150px;"><label for="fmt">格式</label><select id="fmt">
+          <option value="CODE128" selected>CODE128</option><option value="CODE128A">CODE128A</option><option value="CODE128B">CODE128B</option>
+          <option value="CODE128C">CODE128C</option><option value="EAN13">EAN13</option><option value="EAN8">EAN8</option>
+          <option value="UPC">UPC-A</option><option value="CODE39">CODE39</option><option value="ITF14">ITF14</option>
+          <option value="MSI">MSI</option><option value="pharmacode">Pharmacode</option>
+        </select></div>
+        <div class="field" style="flex:1 1 90px;"><label for="w">条宽</label><input id="w" type="number" value="2" min="1" max="8"></div>
+        <div class="field" style="flex:1 1 90px;"><label for="h">高度</label><input id="h" type="number" value="70" min="20" max="240"></div>
+        <div class="field" style="flex:1 1 90px;"><label for="margin">边距</label><input id="margin" type="number" value="10" min="0" max="60"></div>
+        <div class="field" style="flex:1 1 90px;"><label for="fg">前景</label><input id="fg" type="color" value="#182233"></div>
+        <div class="field" style="flex:1 1 90px;"><label for="bg">背景</label><input id="bg" type="color" value="#ffffff"></div>
+      </div>
+      <div class="row" style="margin-top:6px;"><label class="muted"><input type="checkbox" id="showval" checked> 显示可读数值</label><label class="muted"><input type="checkbox" id="font"> 等宽字体</label></div>
+    </div>
+    <div class="field"><label>预览</label><div id="barbox"><svg id="bar"></svg></div><div class="muted" id="err" style="margin-top:8px;"></div></div>
+  </div>
+  <div class="row" style="margin-top:12px;flex-wrap:wrap;">
+    <button class="btn" id="gen" type="button">生成</button>
+    <button class="btn ghost" id="svg" type="button">下载 SVG</button>
+    <button class="btn ghost" id="png" type="button">下载 PNG</button>
+    <span class="muted" id="status">就绪</span>
+  </div>
+</section>
+</main>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+TB.require([
+  { name:'JsBarcode', js:[
+    'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'
+  ], check:function(){ return !!window.JsBarcode; } }
+]).then(function(ok){
+  if(!ok) return;
+  function gen(){
+    try {
+      window.JsBarcode('#bar', $('text').value, {
+        format: $('fmt').value,
+        width: +$('w').value || 2,
+        height: +$('h').value || 70,
+        margin: +$('margin').value || 0,
+        lineColor: $('fg').value,
+        background: $('bg').value,
+        displayValue: $('showval').checked,
+        font: $('font').checked ? 'monospace' : 'sans-serif',
+        fontSize: 16
+      });
+      $('err').textContent = '';
+      TB.status('status', '生成成功');
+    } catch(e){
+      $('err').textContent = e.message || String(e);
+      TB.status('status', '编码内容不符合所选格式', true);
+    }
+  }
+  function svgText(){
+    var s = $('bar').outerHTML;
+    return s.indexOf('xmlns=') === -1 ? s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"') : s;
+  }
+  $('gen').onclick = gen;
+  $('svg').onclick = function(){ if(!$('err').textContent) TB.download('barcode.svg', new Blob([svgText()], {type:'image/svg+xml'})); };
+  $('png').onclick = function(){
+    if($('err').textContent) return;
+    var img = new Image();
+    img.onload = function(){
+      var cv = document.createElement('canvas');
+      cv.width = img.width * 2; cv.height = img.height * 2;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = $('bg').value; ctx.fillRect(0,0,cv.width,cv.height);
+      ctx.drawImage(img,0,0,cv.width,cv.height);
+      cv.toBlob(function(b){ if(b) TB.download('barcode.png', b); });
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText());
+  };
+  ['text','fmt','w','h','margin','fg','bg','showval','font'].forEach(function(id){
+    $(id).addEventListener('input', gen);
+  });
+  gen();
+});
+</script>
+<script src="../assets/quick-open.js?v=1" defer></script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>

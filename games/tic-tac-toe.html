@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>井字棋</title>
+<link rel="stylesheet" href="../assets/shell.css?v=7">
+<script src="../assets/tool-base.js?v=4"></script>
+<style>
+  .board{display:grid;grid-template-columns:repeat(3,96px);gap:8px;justify-content:center;margin:18px auto;}
+  .cell{width:96px;height:96px;border-radius:14px;border:1px solid var(--border);background:var(--surface-alt);font-size:42px;font-weight:700;cursor:pointer;color:var(--accent);transition:.15s;}
+  .cell:hover{background:color-mix(in srgb,var(--accent) 10%,var(--surface));}
+  .cell.o{color:#e8704f;}
+  .cell.win{background:color-mix(in srgb,var(--ok-bg) 70%,var(--surface));border-color:var(--ok-text);}
+</style>
+</head>
+<body>
+<main class="tool-shell">
+<header class="tool-header"><div><h1>井字棋</h1><p>人机对战（三档 AI）与本地双人，minimax 最优策略</p></div><a class="back-link" href="../index.html">← 返回目录</a></header>
+<section class="panel">
+  <div class="row" style="justify-content:center;">
+    <select id="mode" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)"><option value="easy">人机 · 简单</option><option value="mid" selected>人机 · 中等</option><option value="hard">人机 · 无敌</option><option value="pvp">本地双人</option></select>
+    <button class="btn" id="restart" type="button">重新开局</button>
+    <span class="muted" id="score"></span>
+  </div>
+  <div class="board" id="board"></div>
+  <div style="text-align:center;"><strong id="turn" style="font-size:16px;"></strong><div class="muted" id="status" style="margin-top:5px;"></div></div>
+</section>
+</main>
+<script src="../assets/quick-open.js?v=1" defer></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){return document.getElementById(id);};
+  var WINS=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  var b=Array(9).fill(''), over=false, stat={p:0,ai:0,draw:0};
+  function winner(x){
+    for(var i=0;i<WINS.length;i++){var w=WINS[i];if(x[w[0]]&&x[w[0]]===x[w[1]]&&x[w[1]]===x[w[2]])return {who:x[w[0]],line:w};}
+    return x.indexOf('')===-1?{who:'draw'}:null;
+  }
+  function minimax(x,turn,depth,alpha,beta){
+    var res=winner(x);
+    if(res)return res.who==='O'?10-depth:res.who==='X'?depth-10:0;
+    var best=turn==='O'?-Infinity:Infinity;
+    for(var i=0;i<9;i++)if(!x[i]){
+      x[i]=turn;
+      var v=minimax(x,turn==='O'?'X':'O',depth+1,alpha,beta);
+      x[i]='';
+      if(turn==='O'){best=Math.max(best,v);alpha=Math.max(alpha,v);}else{best=Math.min(best,v);beta=Math.min(beta,v);}
+      if(beta<=alpha)break;
+    }
+    return best;
+  }
+  function aiMove(){
+    var mode=$('mode').value, avail=b.map(function(v,i){return v?'':i;}).filter(function(x){return x!=='';});
+    if(!avail.length)return -1;
+    if(mode==='easy'&&Math.random()<.55)return avail[Math.floor(Math.random()*avail.length)];
+    if(mode==='mid'&&Math.random()<.28)return avail[Math.floor(Math.random()*avail.length)];
+    var best=-Infinity, move=avail[0];
+    avail.forEach(function(i){
+      b[i]='O';var s=minimax(b,'X',0,-Infinity,Infinity)+Math.random()*0.01;b[i]='';
+      if(s>best){best=s;move=i;}
+    });
+    return move;
+  }
+  function draw(win){
+    $('board').innerHTML='';
+    b.forEach(function(v,i){
+      var c=document.createElement('button');c.className='cell'+(v==='O'?' o':'')+(win&&win.line&&win.line.indexOf(i)!==-1?' win':'');
+      c.type='button';c.textContent=v;c.dataset.i=String(i);
+      c.addEventListener('click',function(){play(i);});
+      $('board').appendChild(c);
+    });
+    $('score').textContent='你 '+stat.p+' · 电脑 '+stat.ai+' · 平 '+stat.draw;
+  }
+  function play(i){
+    if(over||b[i])return;
+    var pvp=$('mode').value==='pvp';
+    b[i]=pvp?'X':'X';
+    var w=winner(b);
+    if(w){finish(w,pvp);return;}
+    if(!pvp){
+      var ai=aiMove();if(ai>=0){b[ai]='O';w=winner(b);if(w){finish(w,false);return;}}
+    }else{
+      var j=b.indexOf('');
+      if(j<0){over=true;$('turn').textContent='平局';return;}
+      b[j]='O';w=winner(b);if(w){finish(w,true);return;}
+    }
+    draw(null);
+    $('turn').textContent=pvp?'轮到 X':'轮到你 (X)';
+  }
+  function finish(w,pvp){
+    over=true;
+    if(w.who==='draw'){stat.draw++;$('turn').textContent='平局';$('status').textContent='势均力敌';}
+    else if(w.who==='X'){stat.p++;$('turn').textContent=pvp?'X 获胜':'你赢了！';$('status').textContent='连成一线';}
+    else{stat.ai++;$('turn').textContent=pvp?'O 获胜':'电脑获胜';$('status').textContent='再来一局';}
+    draw(w);
+  }
+  function reset(){b=Array(9).fill('');over=false;draw(null);$('turn').textContent=$('mode').value==='pvp'?'轮到 X':'轮到你 (X)';$('status').textContent=$('mode').value==='hard'?'无敌模式：电脑采用 minimax 最优策略':'点击格子落子';}
+  $('restart').addEventListener('click',reset);
+  $('mode').addEventListener('change',reset);
+  reset();
+})();
+</script>
+  <script src="../assets/feedback.js?v=3" defer></script>
+</body>
+</html>
