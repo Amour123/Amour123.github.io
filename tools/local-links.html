@@ -487,6 +487,38 @@
       .item-arrow { display: none; }
     }
   </style>
+  <link rel="stylesheet" href="../assets/quick-open.css?v=1">
+  <style>
+    /* 与站点公共组件（快速跳转面板 / 建议反馈）对齐的变量桥接 */
+    :root {
+      --accent: var(--primary);
+      --surface: var(--glass-strong);
+      --surface-alt: rgba(31, 45, 80, .07);
+      --border: var(--glass-line);
+      --text-sub: var(--text-muted);
+      --viz-series-1: #2f6feb;
+      --viz-series-2: #14a08a;
+      --viz-series-3: #e8704f;
+      --viz-series-4: #8b5cf6;
+      --viz-series-5: #db5fa5;
+      --viz-series-6: #d99a1e;
+      --viz-series-7: #2e9e5b;
+      --viz-series-8: #dc4c4c;
+      --viz-series-9: #7c8698;
+    }
+    :root[data-theme="dark"] {
+      --surface-alt: rgba(255, 255, 255, .08);
+      --viz-series-1: #6c9dff;
+      --viz-series-2: #3dd6bd;
+      --viz-series-3: #ff9b7d;
+      --viz-series-4: #b397ff;
+      --viz-series-5: #f58ecb;
+      --viz-series-6: #f5c65e;
+      --viz-series-7: #5cd493;
+      --viz-series-8: #ff7d7d;
+      --viz-series-9: #9aa8bc;
+    }
+  </style>
 </head>
 <body>
   <div class="ambient" aria-hidden="true">

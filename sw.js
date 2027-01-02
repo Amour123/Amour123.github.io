@@ -1,8 +1,8 @@
-const CACHE = 'static-site-v17';
+const CACHE = 'static-site-v18';
 const CORE = [
   './', './index.html', './tree.json', './manifest.json', './favicon.ico',
   './assets/shell.css', './assets/catalog.css', './assets/shell.js', './assets/tool-base.js',
-  './assets/quick-open.js', './assets/feedback.js', './assets/feedback.css',
+  './assets/quick-open.js', './assets/quick-open.css', './assets/feedback.js', './assets/feedback.css',
   './assets/logo.png', './assets/icon-192.png', './assets/icon-512.png'
 ];
 
